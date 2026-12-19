@@ -139,7 +139,7 @@ function showPage(pageName) {
   const pages = document.querySelectorAll("[data-page]");
   const links = document.querySelectorAll("[data-page-link]");
   const knownPages = [...pages].map(page => page.dataset.page);
-  const target = knownPages.includes(pageName) ? pageName : "overview";
+  const target = knownPages.includes(pageName) ? pageName : "dashboard";
   pages.forEach(page => {
     const active = page.dataset.page === target;
     page.hidden = !active;
@@ -511,11 +511,70 @@ function loadStaffSettings() {
 function saveStaffSettings() {
   localStorage.setItem(STAFF_STORAGE_KEY, JSON.stringify(staffSettings));
 }
+function staffDepartmentCategory(value) {
+  const name = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (!name || /^(total|grand total|overall)$/.test(name)) return null;
+  if (name === "inventory / stock" || name === "inventory" || name === "stock" || name.startsWith("putaway")) return "Inventory / Stock";
+  if (name === "packing" || name.startsWith("packing ")) return "Packing";
+  if (name === "picking" || (name.startsWith("picking ") && !name.includes("wave"))) return "Picking";
+  if (name === "receiving") return "Receiving";
+  if (name === "returns" || name.startsWith("returns ")) return "Returns";
+  return null;
+}
+function importStaffFromShiftWorkbook() {
+  const workbook = importedWorkbooks.shiftSchedule;
+  const status = document.getElementById("staff-import-status");
+  if (!workbook) {
+    if (status) status.textContent = "Import the Shift Schedule workbook on the Imports page first.";
+    return;
+  }
+  const preferredNames = ["Staffing List", "Shift Summary"];
+  const orderedSheets = [...preferredNames.filter(name => workbook.sheets[name]), ...workbook.sheetNames.filter(name => !preferredNames.includes(name))];
+  const headcountNames = ["Headcount", "Staff on Hand", "Staff", "Employees", "Employee Count", "Staff Count", "Total Headcount", "Total Staff"];
+  let selected = null;
+  for (const sheetName of orderedSheets) {
+    const rows = rowsAsObjects(workbook.sheets[sheetName] || []);
+    if (!rows.length) continue;
+    const first = rows[0];
+    const hasDepartment = ["Department", "Department Name", "Work Area"].some(name => Object.prototype.hasOwnProperty.call(first, normalizeHeader(name)));
+    const hasHeadcount = headcountNames.some(name => Object.prototype.hasOwnProperty.call(first, normalizeHeader(name)));
+    if (hasDepartment && hasHeadcount) { selected = {sheetName,rows}; break; }
+  }
+  if (!selected) {
+    if (status) status.textContent = "Could not find a staffing sheet with Department and Headcount columns. Check the workbook preview.";
+    return;
+  }
+  const totals = Object.fromEntries(STAFF_DEPARTMENTS.map(name => [name, 0]));
+  const matched = new Set();
+  selected.rows.forEach(row => {
+    const department = staffDepartmentCategory(valueFrom(row, "Department", "Department Name", "Work Area"));
+    const countValue = valueFrom(row, ...headcountNames);
+    if (!department || String(countValue).trim() === "") return;
+    const count = numberValue(countValue);
+    if (count < 0) return;
+    totals[department] += count;
+    matched.add(department);
+  });
+  if (!matched.size) {
+    if (status) status.textContent = "A staffing sheet was found, but none of its department names matched the five planning departments.";
+    return;
+  }
+  matched.forEach(department => { staffSettings.general[department] = totals[department]; });
+  staffSettings.staffImport = {fileName: workbook.fileName, sheetName: selected.sheetName, importedAt: new Date().toISOString(), departments: [...matched]};
+  saveStaffSettings();
+  renderStaffPage();
+  updateDailyDashboard();
+  if (status) status.textContent = `Imported ${matched.size} departments from ${workbook.fileName} · ${selected.sheetName}. Daily overrides were preserved.`;
+}
 function currentStaff(date, department) {
   const override = staffSettings.daily?.[date]?.[department];
   return override !== undefined && override !== "" ? Math.max(0, numberValue(override)) : Math.max(0, numberValue(staffSettings.general[department]));
 }
 function renderStaffPage() {
+  const importStatus = document.getElementById("staff-import-status");
+  const importButton = document.getElementById("import-staff-button");
+  if (importButton) importButton.disabled = !importedWorkbooks.shiftSchedule;
+  if (importStatus && !staffSettings.staffImport) importStatus.textContent = importedWorkbooks.shiftSchedule ? "Shift Schedule workbook loaded. Import department headcount below." : "No Shift Schedule workbook loaded yet. Import it on the Imports page first.";
   const generalBody = document.getElementById("general-staff-rows");
   const dailyBody = document.getElementById("daily-staff-rows");
   if (!generalBody || !dailyBody) return;
@@ -566,6 +625,7 @@ function renderStaffPage() {
     };
   }
 }
+document.getElementById("import-staff-button")?.addEventListener("click", importStaffFromShiftWorkbook);
 document.getElementById("staff-work-date")?.addEventListener("change", renderStaffPage);
 document.getElementById("analysis-date")?.addEventListener("change", () => {
   const staffDate = document.getElementById("staff-work-date");
