@@ -294,12 +294,11 @@ function calculateActualLabor() {
 
     // Returns and receiving use the order's total units and their own UPH standards.
     if (channel === "Returns Web" || channel === "Returns Wholesale") {
-      addWork(channel, client, numberValue(valueFrom(row, "Total Units")), row,
-        channel === "Returns Web" ? "SLA Pack" : "SLA Pack");
+      addWork(channel, client, numberValue(valueFrom(row, "Total Units")), row, "");
       return;
     }
     if (channel === "Receiving") {
-      addWork("Receiving", client, numberValue(valueFrom(row, "Total Units")), row, "SLA Pack");
+      addWork("Receiving", client, numberValue(valueFrom(row, "Total Units")), row, "");
       return;
     }
 
