@@ -496,135 +496,16 @@ function updateDailyDashboard() {
 
 
 // Staff settings are stored locally in this browser, separate from imported workbooks.
-function loadStaffSettings() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STAFF_STORAGE_KEY) || "null");
-    if (saved && typeof saved === "object") {
-      staffSettings = {
-        general: { ...staffSettings.general, ...(saved.general || {}) },
-        daily: saved.daily || {},
-        productiveHours: Number(saved.productiveHours) > 0 ? Number(saved.productiveHours) : 7.2
-      };
-    }
-  } catch (error) { console.warn("Staff settings could not be restored:", error); }
-}
-function saveStaffSettings() {
-  localStorage.setItem(STAFF_STORAGE_KEY, JSON.stringify(staffSettings));
-}
-function staffDepartmentCategory(value) {
-  const name = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
-  if (!name || /^(total|grand total|overall)$/.test(name)) return null;
-  if (name === "inventory / stock" || name === "inventory" || name === "stock" || name.startsWith("putaway")) return "Inventory / Stock";
-  if (name === "packing" || name.startsWith("packing ")) return "Packing";
-  if (name === "picking" || (name.startsWith("picking ") && !name.includes("wave"))) return "Picking";
-  if (name === "receiving") return "Receiving";
-  if (name === "returns" || name.startsWith("returns ")) return "Returns";
-  return null;
-}
-function importStaffFromShiftWorkbook() {
-  const workbook = importedWorkbooks.shiftSchedule;
-  const status = document.getElementById("staff-import-status");
-  if (!workbook) {
-    if (status) status.textContent = "Import the Shift Schedule workbook on the Imports page first.";
-    return;
-  }
-  const preferredNames = ["Staffing List", "Shift Summary"];
-  const orderedSheets = [...preferredNames.filter(name => workbook.sheets[name]), ...workbook.sheetNames.filter(name => !preferredNames.includes(name))];
-  const headcountNames = ["Headcount", "Staff on Hand", "Staff", "Employees", "Employee Count", "Staff Count", "Total Headcount", "Total Staff"];
-  let selected = null;
-  for (const sheetName of orderedSheets) {
-    const rows = rowsAsObjects(workbook.sheets[sheetName] || []);
-    if (!rows.length) continue;
-    const first = rows[0];
-    const hasDepartment = ["Department", "Department Name", "Work Area"].some(name => Object.prototype.hasOwnProperty.call(first, normalizeHeader(name)));
-    const hasHeadcount = headcountNames.some(name => Object.prototype.hasOwnProperty.call(first, normalizeHeader(name)));
-    if (hasDepartment && hasHeadcount) { selected = {sheetName,rows}; break; }
-  }
-  if (!selected) {
-    if (status) status.textContent = "Could not find a staffing sheet with Department and Headcount columns. Check the workbook preview.";
-    return;
-  }
-  const totals = Object.fromEntries(STAFF_DEPARTMENTS.map(name => [name, 0]));
-  const matched = new Set();
-  selected.rows.forEach(row => {
-    const department = staffDepartmentCategory(valueFrom(row, "Department", "Department Name", "Work Area"));
-    const countValue = valueFrom(row, ...headcountNames);
-    if (!department || String(countValue).trim() === "") return;
-    const count = numberValue(countValue);
-    if (count < 0) return;
-    totals[department] += count;
-    matched.add(department);
-  });
-  if (!matched.size) {
-    if (status) status.textContent = "A staffing sheet was found, but none of its department names matched the five planning departments.";
-    return;
-  }
-  matched.forEach(department => { staffSettings.general[department] = totals[department]; });
-  staffSettings.staffImport = {fileName: workbook.fileName, sheetName: selected.sheetName, importedAt: new Date().toISOString(), departments: [...matched]};
-  saveStaffSettings();
-  renderStaffPage();
-  updateDailyDashboard();
-  if (status) status.textContent = `Imported ${matched.size} departments from ${workbook.fileName} · ${selected.sheetName}. Daily overrides were preserved.`;
-}
-function currentStaff(date, department) {
-  const override = staffSettings.daily?.[date]?.[department];
-  return override !== undefined && override !== "" ? Math.max(0, numberValue(override)) : Math.max(0, numberValue(staffSettings.general[department]));
-}
-function renderStaffPage() {
-  const importStatus = document.getElementById("staff-import-status");
-  const importButton = document.getElementById("import-staff-button");
-  if (importButton) importButton.disabled = !importedWorkbooks.shiftSchedule;
-  if (importStatus && !staffSettings.staffImport) importStatus.textContent = importedWorkbooks.shiftSchedule ? "Shift Schedule workbook loaded. Import department headcount below." : "No Shift Schedule workbook loaded yet. Import it on the Imports page first.";
-  const generalBody = document.getElementById("general-staff-rows");
-  const dailyBody = document.getElementById("daily-staff-rows");
-  if (!generalBody || !dailyBody) return;
-  generalBody.replaceChildren();
-  STAFF_DEPARTMENTS.forEach(department => {
-    const row = generalBody.insertRow();
-    row.insertCell().textContent = department;
-    const cell = row.insertCell();
-    const input = document.createElement("input");
-    input.type = "number"; input.min = "0"; input.step = "1"; input.value = staffSettings.general[department] ?? 0;
-    input.className = "staff-number-input";
-    input.setAttribute("aria-label", department + " general staff");
-    input.addEventListener("change", () => {
-      staffSettings.general[department] = Math.max(0, numberValue(input.value));
-      saveStaffSettings(); renderStaffPage(); updateDailyDashboard();
-    });
-    cell.appendChild(input);
-  });
-  const dateInput = document.getElementById("staff-work-date");
-  if (dateInput && !dateInput.value) dateInput.value = dailyDateInput?.value || new Date().toISOString().slice(0,10);
-  const date = dateInput?.value || "";
-  dailyBody.replaceChildren();
-  STAFF_DEPARTMENTS.forEach(department => {
-    const row = dailyBody.insertRow();
-    row.insertCell().textContent = department;
-    const cell = row.insertCell();
-    const input = document.createElement("input");
-    input.type = "number"; input.min = "0"; input.step = "1"; input.placeholder = "Use baseline";
-    input.value = staffSettings.daily?.[date]?.[department] ?? "";
-    input.className = "staff-number-input";
-    input.setAttribute("aria-label", department + " staff on " + date);
-    input.addEventListener("change", () => {
-      staffSettings.daily[date] ||= {};
-      if (input.value === "") delete staffSettings.daily[date][department];
-      else staffSettings.daily[date][department] = Math.max(0, numberValue(input.value));
-      if (Object.keys(staffSettings.daily[date]).length === 0) delete staffSettings.daily[date];
-      saveStaffSettings(); renderStaffPage(); updateDailyDashboard();
-    });
-    cell.appendChild(input);
-    row.insertCell().textContent = String(staffSettings.general[department] ?? 0);
-  });
-  const hoursInput = document.getElementById("productive-hours");
-  if (hoursInput) {
-    hoursInput.value = staffSettings.productiveHours;
-    hoursInput.onchange = () => {
-      staffSettings.productiveHours = Math.max(0, Math.min(24, numberValue(hoursInput.value)));
-      saveStaffSettings(); updateDailyDashboard();
-    };
-  }
-}
+function normalizeStaffCounts(source){const out=Object.fromEntries(STAFF_DEPARTMENTS.map(d=>[d,{experienced:0,new:0}]));STAFF_DEPARTMENTS.forEach(d=>{const v=source?.[d];if(v&&typeof v==="object")out[d]={experienced:Math.max(0,numberValue(v.experienced??0)),new:Math.max(0,numberValue(v.new??0))};else if(v!==undefined&&v!==null&&v!=="")out[d].experienced=Math.max(0,numberValue(v));});return out;}
+function loadStaffSettings(){try{const saved=JSON.parse(localStorage.getItem(STAFF_STORAGE_KEY)||"null");if(saved&&typeof saved==="object"){const daily={};Object.entries(saved.daily||{}).forEach(([d,v])=>daily[d]=normalizeStaffCounts(v));staffSettings={general:normalizeStaffCounts(saved.general),daily,productiveHours:7.2,shiftHours:8,newEmployeeProductivity:Number.isFinite(Number(saved.newEmployeeProductivity))?Math.max(0,Math.min(100,Number(saved.newEmployeeProductivity))):50};}}catch(e){console.warn("Staff settings could not be restored:",e);}}
+function saveStaffSettings(){localStorage.setItem(STAFF_STORAGE_KEY,JSON.stringify(staffSettings));}
+function staffDepartmentCategory(value){const n=String(value??"").trim().toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ");if(!n||/^(total|grand total|overall)$/.test(n))return null;if(n==="inventory / stock"||n==="inventory"||n==="stock"||n.startsWith("putaway"))return "Inventory / Stock";if(n==="packing"||n.startsWith("packing "))return "Packing";if(n==="picking"||(n.startsWith("picking ")&&!n.includes("wave")))return "Picking";if(n==="receiving")return "Receiving";if(n==="returns"||n.startsWith("returns "))return "Returns";return null;}
+function importStaffFromShiftWorkbook(){const w=importedWorkbooks.shiftSchedule,status=document.getElementById("staff-import-status");if(!w){if(status)status.textContent="Import the Shift Schedule workbook on the Imports page first.";return;}const preferred=["Staffing List","Shift Summary"],ordered=[...preferred.filter(n=>w.sheets[n]),...w.sheetNames.filter(n=>!preferred.includes(n))],heads=["Headcount","Staff on Hand","Staff","Employees","Employee Count","Staff Count","Total Headcount","Total Staff"];let selected=null;for(const sheetName of ordered){const rows=rowsAsObjects(w.sheets[sheetName]||[]);if(!rows.length)continue;const first=rows[0];if(["Department","Department Name","Work Area"].some(n=>Object.hasOwn(first,normalizeHeader(n)))&&heads.some(n=>Object.hasOwn(first,normalizeHeader(n)))){selected={sheetName,rows};break;}}if(!selected){if(status)status.textContent="Could not find a staffing sheet with Department and Headcount columns. Check the workbook preview.";return;}const totals=Object.fromEntries(STAFF_DEPARTMENTS.map(n=>[n,0])),matched=new Set();selected.rows.forEach(row=>{const d=staffDepartmentCategory(valueFrom(row,"Department","Department Name","Work Area")),v=valueFrom(row,...heads);if(!d||String(v).trim()==="")return;const count=numberValue(v);if(count<0)return;totals[d]+=count;matched.add(d);});if(!matched.size){if(status)status.textContent="A staffing sheet was found, but none of its department names matched the five planning departments.";return;}matched.forEach(d=>staffSettings.general[d]={experienced:totals[d],new:0});staffSettings.staffImport={fileName:w.fileName,sheetName:selected.sheetName,importedAt:new Date().toISOString(),departments:[...matched]};saveStaffSettings();renderStaffPage();updateDailyDashboard();if(status)status.textContent=`Imported ${matched.size} departments from ${w.fileName} · ${selected.sheetName}. Imported headcount starts in Experienced; adjust New employees as needed.`;}
+function currentStaff(date,department){const o=staffSettings.daily?.[date]?.[department],base=staffSettings.general?.[department]||{experienced:0,new:0},v=o&&typeof o==="object"?o:base;return{experienced:Math.max(0,numberValue(v.experienced)),new:Math.max(0,numberValue(v.new))};}
+function currentCapacity(date,department){const s=currentStaff(date,department);return(s.experienced+s.new*staffSettings.newEmployeeProductivity/100)*7.2;}
+function staffInput(value,placeholder,label,onChange){const i=document.createElement("input");i.type="number";i.min="0";i.step="1";i.value=value??"";i.placeholder=placeholder||"";i.className="staff-number-input";i.setAttribute("aria-label",label);i.addEventListener("change",()=>onChange(i.value));return i;}
+function renderStaffPage(){const status=document.getElementById("staff-import-status"),button=document.getElementById("import-staff-button");if(button)button.disabled=!importedWorkbooks.shiftSchedule;if(status&&!staffSettings.staffImport)status.textContent=importedWorkbooks.shiftSchedule?"Shift Schedule workbook loaded. Import department headcount below.":"No Shift Schedule workbook loaded yet. Import it on the Imports page first.";const general=document.getElementById("general-staff-rows"),daily=document.getElementById("daily-staff-rows");if(!general||!daily)return;general.replaceChildren();STAFF_DEPARTMENTS.forEach(d=>{const row=general.insertRow();row.insertCell().textContent=d;const c=staffSettings.general[d]||{experienced:0,new:0};[["experienced","Experienced"],["new","New"]].forEach(([k,label])=>{const cell=row.insertCell();cell.appendChild(staffInput(c[k],"0",d+" "+label+" employees",v=>{staffSettings.general[d][k]=Math.max(0,numberValue(v));saveStaffSettings();renderStaffPage();updateDailyDashboard();}));});});const dateInput=document.getElementById("staff-work-date");if(dateInput&&!dateInput.value)dateInput.value=dailyDateInput?.value||new Date().toISOString().slice(0,10);const date=dateInput?.value||"";daily.replaceChildren();STAFF_DEPARTMENTS.forEach(d=>{const row=daily.insertRow();row.insertCell().textContent=d;const o=staffSettings.daily?.[date]?.[d]||{},base=staffSettings.general[d]||{experienced:0,new:0};[["experienced","Experienced"],["new","New"]].forEach(([k,label])=>{const cell=row.insertCell();cell.appendChild(staffInput(o[k]??"","Use baseline",d+" "+label+" employees on "+date,v=>{staffSettings.daily[date]||={};staffSettings.daily[date][d]||={};if(v==="")delete staffSettings.daily[date][d][k];else staffSettings.daily[date][d][k]=Math.max(0,numberValue(v));if(!Object.keys(staffSettings.daily[date][d]).length)delete staffSettings.daily[date][d];if(!Object.keys(staffSettings.daily[date]).length)delete staffSettings.daily[date];saveStaffSettings();renderStaffPage();updateDailyDashboard();}));});row.insertCell().textContent=String(base.experienced);row.insertCell().textContent=String(base.new);});const p=document.getElementById("new-employee-productivity");if(p){p.value=staffSettings.newEmployeeProductivity;p.onchange=()=>{staffSettings.newEmployeeProductivity=Math.max(0,Math.min(100,numberValue(p.value)));saveStaffSettings();updateDailyDashboard();};}}
+
 document.getElementById("import-staff-button")?.addEventListener("click", importStaffFromShiftWorkbook);
 document.getElementById("staff-work-date")?.addEventListener("change", renderStaffPage);
 document.getElementById("analysis-date")?.addEventListener("change", () => {
@@ -674,7 +555,7 @@ function schedulePickPackWork() {
     for (let day = new Date(end); day >= start && remaining > 0.000001; day.setDate(day.getDate()-1)) {
       const date = day.toISOString().slice(0,10);
       const staff = currentStaff(date,task.category);
-      const capacity = staff * staffSettings.productiveHours;
+      const capacity = currentCapacity(date,task.category);
       const key = date+"|"+task.category;
       const existing = allocations.get(key) || {hours:0,units:0,orders:new Set(),capacity};
       const available = Math.max(0,capacity-existing.hours);
@@ -692,27 +573,7 @@ function schedulePickPackWork() {
   });
   return {ready:true,allocations,unscheduled,reasons:[...new Set(reasons)],taskCount:tasks.length};
 }
-function renderDailySchedule(date) {
-  const body = document.querySelector("#schedule-table tbody");
-  const summary = document.getElementById("schedule-summary");
-  const note = document.getElementById("schedule-note");
-  if (!body || !summary || !note) return;
-  body.replaceChildren(); summary.replaceChildren();
-  const plan = schedulePickPackWork();
-  if (!plan.ready) { note.textContent = plan.reasons.join(" "); return; }
-  ["Picking","Packing"].forEach(department => {
-    const allocation = plan.allocations.get(date+"|"+department) || {hours:0,units:0,orders:new Set(),capacity:currentStaff(date,department)*staffSettings.productiveHours};
-    const remaining = Math.max(0,allocation.capacity-allocation.hours);
-    const status = allocation.hours > allocation.capacity + 0.0001 ? "Over capacity" : allocation.hours > 0 ? "Scheduled" : allocation.capacity > 0 ? "Capacity available" : "No staff entered";
-    const row = body.insertRow();
-    [department,allocation.hours.toFixed(2),allocation.capacity.toFixed(2),remaining.toFixed(2),status].forEach(value => row.insertCell().textContent=value);
-  });
-  const scheduled = ["Picking","Packing"].reduce((sum,dept)=>sum+(plan.allocations.get(date+"|"+dept)?.hours || 0),0);
-  const totalCapacity = ["Picking","Packing"].reduce((sum,dept)=>sum+currentStaff(date,dept)*staffSettings.productiveHours,0);
-  const cards = [["RECOMMENDED PICK/PACK HOURS",scheduled.toFixed(2)],["PICK/PACK CAPACITY",totalCapacity.toFixed(2)],["HOURS WITHOUT CAPACITY",plan.unscheduled.toFixed(2)]];
-  cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="schedule-stat";const small=document.createElement("small");small.textContent=label;const strong=document.createElement("strong");strong.textContent=value;card.append(small,strong);summary.append(card);});
-  note.textContent = "Pick/Pack work is allocated backward from each SLA deadline, no earlier than Start Date, using remaining daily staff capacity. Orders may be split across days in this workload estimate. Receiving, Returns, and Putaway are shown in the raw Start Date analysis above but are not yet allocated across days because their deadline rule has not been defined. " + (plan.reasons.length ? "Items needing review: "+plan.reasons.slice(0,5).join("; ")+". " : "") + "Unscheduled hours are workload that could not fit before its deadline.";
-}
+function renderDailySchedule(date){const body=document.querySelector("#schedule-table tbody"),summary=document.getElementById("schedule-summary"),note=document.getElementById("schedule-note");if(!body||!summary||!note)return;body.replaceChildren();summary.replaceChildren();const plan=schedulePickPackWork();if(!plan.ready){note.textContent=plan.reasons.join(" ");return;}const raw=calculateActualLabor(date),byDept=new Map((raw.items||[]).map(x=>[x.department,x]));STAFF_DEPARTMENTS.forEach(dept=>{const isScheduled=dept==="Picking"||dept==="Packing",allocation=plan.allocations.get(date+"|"+dept),required=isScheduled?(allocation?.hours||0):(byDept.get(dept)?.hours||0),capacity=currentCapacity(date,dept),delta=capacity-required,status=required===0?(capacity>0?"No workload":"No staff entered"):delta>=-0.0001?"Enough capacity":"Capacity shortfall",row=body.insertRow();[dept,required.toFixed(2),capacity.toFixed(2),delta>=0?delta.toFixed(2)+" available":Math.abs(delta).toFixed(2)+" short",status].forEach(v=>row.insertCell().textContent=v);});const pickPack=["Picking","Packing"].reduce((s,d)=>s+(plan.allocations.get(date+"|"+d)?.hours||0),0),totalCapacity=STAFF_DEPARTMENTS.reduce((s,d)=>s+currentCapacity(date,d),0);[["SCHEDULED PICK/PACK HOURS",pickPack.toFixed(2)],["TOTAL DEPARTMENT CAPACITY",totalCapacity.toFixed(2)],["PICK/PACK HOURS WITHOUT CAPACITY",plan.unscheduled.toFixed(2)]].forEach(([l,v])=>{const card=document.createElement("div");card.className="schedule-stat";const small=document.createElement("small"),strong=document.createElement("strong");small.textContent=l;strong.textContent=v;card.append(small,strong);summary.append(card);});note.textContent="Picking and Packing are allocated backward from their SLA deadlines, no earlier than Start Date. Inventory / Stock, Receiving, and Returns are compared with their Start Date workload because no separate deadline rule has been defined for them. Capacity weights new employees by the productivity percentage and uses 7.2 productive hours in an 8-hour shift. "+(plan.reasons.length?"Items needing review: "+plan.reasons.slice(0,5).join("; ")+". ":"")+"Unscheduled Pick/Pack hours could not fit before their deadlines.";}
 
 function updateDashboard() {
   const loaded = Object.keys(importedWorkbooks).length;
