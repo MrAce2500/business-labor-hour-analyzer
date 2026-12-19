@@ -7,6 +7,8 @@
   <meta name="description" content="A private-first workspace for operational labor analysis and workforce planning.">
   <title>Labor Intelligence</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="app.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -16,8 +18,8 @@
         <span><strong>LABOR</strong><small>INTELLIGENCE</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
-      <div class="workspace-label">WORKSPACE</div>
-      <div class="nav-link active" aria-current="page"><span>▦</span> Dashboard</div>
+      <a class="nav-link active" href="#overview" data-page-link="overview"><span>▦</span> Dashboard</a>
+      <a class="nav-link" href="#imports" data-page-link="imports"><span>⇧</span> Imports</a>
       <div class="sidebar-bottom">
         <div class="status-dot"></div>
         <div><strong>Local workspace</strong><small>Workbook processing stays in this browser</small></div>
@@ -54,6 +56,38 @@
             <div class="panel-heading"><div><span class="section-kicker">DESIGN PRINCIPLE</span><h3>Your data stays yours</h3><p>The application and the uploaded operational data are separate.</p></div><span class="file-icon">⌑</span></div>
             <div class="privacy-card"><strong>Local-first data handling</strong><p>Workbook previews are processed in your browser. Files are not committed to this public code repository.</p></div>
           </article>
+        </section>
+      </section>
+
+
+      <section class="page" id="page-imports" data-page="imports" hidden>
+        <div class="page-intro"><span class="section-kicker">DATA INTAKE</span><h2>Imports</h2><p>Upload an Excel or CSV workbook and inspect its worksheets. Your file is processed locally in this browser.</p></div>
+        <section class="content-grid">
+          <article class="panel import-panel">
+            <div class="panel-heading"><div><h3>Import a workbook</h3><p>Select a file from your computer to get started.</p></div><span class="file-icon">↥</span></div>
+            <label class="drop-zone" id="drop-zone" for="file-input">
+              <span class="upload-symbol">↑</span><strong>Drop your workbook here</strong>
+              <span>or <u>browse files</u> on your computer</span>
+              <small>Supports .xlsx, .xls, and .csv</small>
+              <input id="file-input" type="file" accept=".xlsx,.xls,.csv">
+            </label>
+            <div class="privacy-note"><span>⌑</span><span><strong>Local processing</strong><br>The selected workbook is read in your browser. It is not uploaded to this website or committed to the public repository.</span></div>
+            <div id="import-message" class="message" role="status">No workbook selected yet.</div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h3>Workbook details</h3><p>Choose a worksheet to preview its records.</p></div><span class="step-number">01</span></div>
+            <div class="structure-list">
+              <div><span class="structure-icon">▤</span><span><strong>Worksheets</strong><small>Sheets found in the workbook</small></span><b id="sheet-count">—</b></div>
+              <div><span class="structure-icon">⌗</span><span><strong>Selected sheet</strong><small>Current preview selection</small></span><b id="mapping-status">Pending</b></div>
+            </div>
+            <label class="field-label" for="sheet-select">WORKSHEET</label>
+            <select id="sheet-select" disabled><option>Import a workbook first</option></select>
+            <div class="mini-metrics"><div><small>ROWS</small><strong id="data-row-count">—</strong></div><div><small>COLUMNS</small><strong id="data-column-count">—</strong></div></div>
+          </article>
+        </section>
+        <section class="panel preview-panel">
+          <div class="panel-heading preview-heading"><div><span class="section-kicker">SOURCE PREVIEW</span><h3>Workbook records</h3><p id="preview-caption">A preview will appear after you import a file.</p></div><span class="preview-count" id="preview-count">0 records</span></div>
+          <div class="table-wrap"><table id="preview-table"><tbody><tr><td class="empty-state">Your imported data will appear here.</td></tr></tbody></table></div>
         </section>
       </section>
 
