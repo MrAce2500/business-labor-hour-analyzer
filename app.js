@@ -162,6 +162,156 @@ function inspectSheet(rows, requiredHeaders) {
   return { headers, missing, records };
 }
 
+function selectedRows(importKey) {
+  const workbook = importedWorkbooks[importKey];
+  if (!workbook) return [];
+  const selector = document.querySelector(`[data-import="${importKey}"] .import-sheet-select`);
+  const sheetName = selector?.value && workbook.sheets[selector.value]
+    ? selector.value
+    : chooseSheet(importKey);
+  return sheetName ? workbook.sheets[sheetName] || [] : [];
+}
+
+function rowsAsObjects(rows) {
+  if (!rows.length) return [];
+  const headers = rows[0].map(value => String(value ?? "").trim());
+  return rows.slice(1).filter(row => row.some(value => value !== null && value !== ""))
+    .map(row => Object.fromEntries(headers.map((header, index) => [normalizeHeader(header), row[index] ?? ""])));
+}
+
+function valueFrom(row, ...names) {
+  for (const name of names) {
+    const key = normalizeHeader(name);
+    if (Object.prototype.hasOwnProperty.call(row, key)) return row[key];
+  }
+  return "";
+}
+
+function numberValue(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  const cleaned = String(value ?? "").replace(/,/g, "").replace(/[^0-9.-]/g, "");
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function channelCategory(value) {
+  const channel = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\\s+/g, " ");
+  if (channel === "web" || channel === "e commerce" || channel === "ecommerce" || channel === "web order") return "Web";
+  if (channel === "retail" || channel === "retail order") return "Retail";
+  if (channel === "wholesale" || channel === "wholesale order") return "Wholesale";
+  return null;
+}
+
+function calculateActualLabor() {
+  const salesRows = rowsAsObjects(selectedRows("salesOrders"));
+  const uphRows = rowsAsObjects(selectedRows("uphValues"));
+  if (!salesRows.length || !uphRows.length) {
+    return { ready: false, reason: "Import Sales Orders and UPH Values to calculate actual labor." };
+  }
+
+  const uphByClientDepartment = new Map();
+  uphRows.forEach(row => {
+    const client = String(valueFrom(row, "Client ID")).trim();
+    const department = String(valueFrom(row, "Department")).trim();
+    const uph = numberValue(valueFrom(row, "UPH Goal"));
+    if (!client || !department || uph <= 0) return;
+    const key = `${client.toLowerCase()}|${department.toLowerCase()}`;
+    if (!uphByClientDepartment.has(key)) uphByClientDepartment.set(key, uph);
+  });
+
+  const departments = new Map();
+  let activeOrders = 0;
+  const addWork = (department, client, units) => {
+    if (!units || units <= 0) return;
+    if (!departments.has(department)) departments.set(department, {
+      department, units: 0, matchedUnits: 0, unmatchedUnits: 0,
+      hours: 0, clientsMissingRate: new Set()
+    });
+    const item = departments.get(department);
+    item.units += units;
+    const rate = uphByClientDepartment.get(`${String(client).trim().toLowerCase()}|${department.toLowerCase()}`);
+    if (rate && rate > 0) {
+      item.matchedUnits += units;
+      item.hours += units / rate;
+    } else {
+      item.unmatchedUnits += units;
+      item.clientsMissingRate.add(String(client || "(blank)").trim());
+    }
+  };
+
+  salesRows.forEach(row => {
+    const client = String(valueFrom(row, "Client ID")).trim();
+    const channel = channelCategory(valueFrom(row, "Channel"));
+    const picked = numberValue(valueFrom(row, "Picked Units"));
+    const packed = numberValue(valueFrom(row, "Packed Units"));
+    if (picked > 0 || packed > 0) activeOrders += 1;
+    if (!channel) return;
+    addWork(`Picking ${channel}`, client, picked);
+    addWork(`Packing ${channel}`, client, packed);
+  });
+
+  const items = [...departments.values()].sort((a, b) => a.department.localeCompare(b.department));
+  const totalHours = items.reduce((sum, item) => sum + item.hours, 0);
+  const unmatchedUnits = items.reduce((sum, item) => sum + item.unmatchedUnits, 0);
+  const totalUnits = items.reduce((sum, item) => sum + item.units, 0);
+  return {
+    ready: true, items, totalHours, unmatchedUnits, totalUnits, activeOrders,
+    salesCount: salesRows.length,
+    uphCount: uphRows.length
+  };
+}
+
+function updateLaborAnalysis() {
+  const empty = document.getElementById("analysis-empty");
+  const results = document.getElementById("analysis-results");
+  if (!empty || !results) return;
+  const calculation = calculateActualLabor();
+  if (!calculation.ready) {
+    empty.hidden = false;
+    results.hidden = true;
+    empty.querySelector("p").textContent = calculation.reason;
+    return;
+  }
+
+  empty.hidden = true;
+  results.hidden = false;
+  document.getElementById("actual-total-hours").textContent = calculation.totalHours.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  document.getElementById("actual-order-count").textContent = calculation.activeOrders.toLocaleString();
+  document.getElementById("actual-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+  const note = document.getElementById("analysis-calculation-note");
+  note.textContent = calculation.items.length
+    ? `Calculated from ${calculation.salesCount.toLocaleString()} sales-order rows and ${calculation.uphCount.toLocaleString()} UPH rows. Picking uses Picked Units; packing uses Packed Units. Each client's units are divided by that client's department UPH Goal, then labor hours are summed.`
+    : "No recognized Retail, Web, or Wholesale picking/packing volume was found. Check the Sales Orders Channel values.";
+
+  const body = document.querySelector("#actual-labor-table tbody");
+  body.replaceChildren();
+  if (!calculation.items.length) {
+    const row = body.insertRow();
+    const cell = row.insertCell();
+    cell.colSpan = 5;
+    cell.className = "empty-state";
+    cell.textContent = "No supported actual volume found. Current first pass recognizes Retail, Web, and Wholesale channels.";
+    return;
+  }
+
+  calculation.items.forEach(item => {
+    const row = body.insertRow();
+    const values = [
+      item.department,
+      item.units.toLocaleString(undefined, { maximumFractionDigits: 2 }),
+      item.hours > 0 ? (item.matchedUnits / item.hours).toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—",
+      item.hours.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      item.unmatchedUnits.toLocaleString(undefined, { maximumFractionDigits: 2 })
+    ];
+    values.forEach(value => {
+      const cell = row.insertCell();
+      cell.textContent = value;
+    });
+    if (item.unmatchedUnits > 0) row.classList.add("has-unmatched");
+  });
+}
+
 function updateDashboard() {
   const loaded = Object.keys(importedWorkbooks).length;
   const totalRecords = Object.values(importedWorkbooks).reduce((sum, item) => sum + item.recordCount, 0);
@@ -198,6 +348,7 @@ function updateDashboard() {
       list.appendChild(row);
     });
   }
+  updateLaborAnalysis();
 }
 
 function setImportMessage(card, message, isError = false) {
