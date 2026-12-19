@@ -186,6 +186,11 @@ function allWorkbookRowsAsObjects(importKey) {
   for (const sheetName of workbook.sheetNames) {
     const rows = rowsAsObjects(workbook.sheets[sheetName] || []);
     for (const row of rows) {
+      // Department-specific UPH tabs often encode the department in the tab name.
+      if (importKey === "uphValues" && !String(valueFrom(row, "Department")).trim()
+          && !/^all departments( flat)?$/i.test(sheetName.trim())) {
+        row.department = sheetName.trim();
+      }
       const identity = importKey === "salesOrders"
         ? String(valueFrom(row, "Order ID")).trim()
         : importKey === "uphValues"
