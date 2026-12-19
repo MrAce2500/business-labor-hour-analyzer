@@ -8,7 +8,7 @@
   <title>Labor Intelligence</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=department-summary-2" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -56,7 +56,7 @@
               <p class="analysis-calculation-note" id="daily-calculation-note">Daily volume × client-specific UPH standards.</p>
               <div class="analysis-table-wrap">
                 <table class="analysis-table" id="daily-labor-table">
-                  <thead><tr><th>Department</th><th>Units</th><th>Effective UPH</th><th>Labor Hours</th><th>Unmatched Units</th></tr></thead>
+                  <thead><tr><th>Department</th><th>Units</th><th>Effective UPH</th><th>Labor Hours</th><th>Unmatched Units</th><th>Status</th></tr></thead>
                   <tbody></tbody>
                 </table>
               </div>
@@ -84,7 +84,7 @@
               <p class="analysis-calculation-note" id="analysis-calculation-note">Actual volume × client-specific UPH standards.</p>
               <div class="analysis-table-wrap">
                 <table class="analysis-table" id="actual-labor-table">
-                  <thead><tr><th>Department</th><th>Units</th><th>Effective UPH</th><th>Labor Hours</th><th>Unmatched Units</th></tr></thead>
+                  <thead><tr><th>Department</th><th>Units</th><th>Effective UPH</th><th>Labor Hours</th><th>Unmatched Units</th><th>Status</th></tr></thead>
                   <tbody><tr><td colspan="5">Import source workbooks to calculate labor.</td></tr></tbody>
                 </table>
               </div>
