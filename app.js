@@ -259,9 +259,9 @@ function dateKey(value) {
   }
   const text = String(value ?? "").trim();
   if (!text) return "";
-  const iso = text.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/);
+  const iso = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (iso) return `${iso[1]}-${String(iso[2]).padStart(2,"0")}-${String(iso[3]).padStart(2,"0")}`;
-  const us = text.match(/^(\\d{1,2})[-/](\\d{1,2})[-/](\\d{2,4})/);
+  const us = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
   if (us) {
     let year = us[3];
     if (year.length === 2) year = Number(year) >= 70 ? `19${year}` : `20${year}`;
