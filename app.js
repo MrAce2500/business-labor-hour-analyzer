@@ -348,7 +348,34 @@ function calculateActualLabor(workDate = null) {
     unsupportedChannelUnits += picked + packed + numberValue(valueFrom(row, "Total Units"));
   });
 
-  const items = [...departments.values()].sort((a, b) => a.department.localeCompare(b.department));
+  // Dashboard categories. Inventory / Stock is reserved for Putaway work only;
+  // Cycle Count is intentionally excluded because it is not order-driven.
+  const dashboardDepartment = activity => {
+    const name = String(activity || "").trim().toLowerCase();
+    if (name === "putaway receiving" || name === "putaway returns") return "Inventory / Stock";
+    if (name.startsWith("packing ")) return "Packing";
+    if (name.startsWith("picking ")) return "Picking";
+    if (name === "receiving") return "Receiving";
+    if (name === "returns web" || name === "returns wholesale") return "Returns";
+    return null; // Shipping, VAS, Cycle Count, and unmapped work are not calculated.
+  };
+  const grouped = new Map();
+  for (const activity of departments.values()) {
+    const category = dashboardDepartment(activity.department);
+    if (!category) continue;
+    if (!grouped.has(category)) grouped.set(category, {
+      department: category, units: 0, matchedUnits: 0, unmatchedUnits: 0,
+      hours: 0, clientsMissingRate: new Set(), orderWork: []
+    });
+    const target = grouped.get(category);
+    target.units += activity.units;
+    target.matchedUnits += activity.matchedUnits;
+    target.unmatchedUnits += activity.unmatchedUnits;
+    target.hours += activity.hours;
+    activity.clientsMissingRate.forEach(client => target.clientsMissingRate.add(client));
+    target.orderWork.push(...activity.orderWork);
+  }
+  const items = [...grouped.values()].sort((a, b) => a.department.localeCompare(b.department));
   const totalHours = items.reduce((sum, item) => sum + item.hours, 0);
   const unmatchedUnits = items.reduce((sum, item) => sum + item.unmatchedUnits, 0);
   const totalUnits = items.reduce((sum, item) => sum + item.units, 0);
@@ -384,8 +411,8 @@ function updateLaborAnalysis() {
 
   const note = document.getElementById("analysis-calculation-note");
   note.textContent = calculation.items.length
-    ? `Actual calculation reads all ${calculation.salesCount.toLocaleString()} unique Sales Orders and ${calculation.uphCount.toLocaleString()} unique client/department UPH entries across their worksheets. Retail, Web, and Wholesale use Picked/Packed Units with separate SLA Pick/SLA Pack deadlines. Returns and Receiving use Total Units with their own UPH departments. Wholesale+VAS is currently counted as regular Wholesale pick/pack; its VAS component remains excluded until a VAS productivity standard and volume rule are confirmed. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside the mapped labor calculations.`
-    : "No supported order volume was found. Check the Sales Orders Channel values and UPH department names.";
+    ? `Actual calculation reads all ${calculation.salesCount.toLocaleString()} unique Sales Orders and ${calculation.uphCount.toLocaleString()} unique client/department UPH entries across their worksheets. Retail, Web, and Wholesale use Picked/Packed Units with separate SLA Pick/SLA Pack deadlines. Returns and Receiving use Total Units with their own UPH departments. Inventory / Stock is reserved for Putaway Receiving and Putaway Returns only; Cycle Count is excluded because it is not order-driven. Shipping and VAS are not calculated. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside the mapped labor calculations.`
+    : "No supported order volume was found. Check the Sales Orders Channel values and UPH department names. Putaway volume must be mapped before Inventory / Stock can be calculated.";
 
   const body = document.querySelector("#actual-labor-table tbody");
   body.replaceChildren();
