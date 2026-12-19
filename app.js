@@ -23,6 +23,9 @@ const importDefinitions = {
  };
 
 const importedWorkbooks = {};
+const STAFF_DEPARTMENTS = ["Inventory / Stock", "Packing", "Picking", "Receiving", "Returns"];
+const STAFF_STORAGE_KEY = "labor-intelligence-staff-v1";
+let staffSettings = { general: Object.fromEntries(STAFF_DEPARTMENTS.map(name => [name, 0])), daily: {}, productiveHours: 7.2 };
 let activePreview = null;
 
 const DB_NAME = "labor-intelligence-imports";
@@ -63,6 +66,8 @@ async function restoreSavedImports() {
       try { await deleteSavedWorkbook("slaDeadlines"); }
       catch (cleanupError) { console.warn("Old SLA workbook cleanup skipped:", cleanupError); }
     }
+    loadStaffSettings();
+    renderStaffPage();
     updateDashboard();
     if (restoreErrors.length) {
       const firstCard = document.querySelector('[data-import="salesOrders"]');
@@ -141,7 +146,7 @@ function showPage(pageName) {
     page.classList.toggle("active-page", active);
   });
   links.forEach(link => link.classList.toggle("active", link.dataset.pageLink === target));
-  document.getElementById("page-title").textContent = target === "imports" ? "Imports" : target === "general" ? "General" : "Dashboard";
+  document.getElementById("page-title").textContent = ({imports:"Imports",general:"General",staff:"Staff"})[target] || "Dashboard";
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -163,6 +168,8 @@ document.addEventListener("click", event => {
 window.addEventListener("popstate", () => showPage(location.hash.slice(1) || "dashboard"));
 window.addEventListener("hashchange", () => showPage(location.hash.slice(1) || "dashboard"));
 showPage(location.hash.slice(1) || "dashboard");
+loadStaffSettings();
+renderStaffPage();
 
 function normalizeHeader(value) {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -306,9 +313,10 @@ function calculateActualLabor(workDate = null) {
     const rate = uphByClientDepartment.get(`${String(client).trim().toLowerCase()}|${department.toLowerCase()}`);
     item.orderWork.push({
       orderId: String(valueFrom(order, "Order ID")).trim(),
+      startDate: dateKey(valueFrom(order, "Start Date")),
       clientId: String(client || "").trim(),
       units,
-      slaDeadline: valueFrom(order, slaField) || null,
+      slaDeadline: dateKey(valueFrom(order, slaField)),
       uph: rate || null,
       laborHours: rate > 0 ? units / rate : null
     });
@@ -481,8 +489,169 @@ function updateDailyDashboard() {
   document.getElementById("daily-order-count").textContent = calculation.activeOrders.toLocaleString();
   document.getElementById("daily-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("daily-calculation-note").textContent =
-    `${calculation.salesCount.toLocaleString()} orders have a Start Date of ${dateLabel}. Pick and Pack use their separate unit volumes, client UPH rates, and SLA fields. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside mapped labor calculations.`;
+    `${calculation.salesCount.toLocaleString()} orders have a Start Date of ${dateLabel}. This is the raw start-date workload; the recommendation section below separately schedules Pick/Pack against their SLA deadlines. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside mapped labor calculations.`;
   renderDepartmentSummaryTable("#daily-labor-table", calculation);
+  renderDailySchedule(selectedDate);
+}
+
+
+// Staff settings are stored locally in this browser, separate from imported workbooks.
+function loadStaffSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STAFF_STORAGE_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      staffSettings = {
+        general: { ...staffSettings.general, ...(saved.general || {}) },
+        daily: saved.daily || {},
+        productiveHours: Number(saved.productiveHours) > 0 ? Number(saved.productiveHours) : 7.2
+      };
+    }
+  } catch (error) { console.warn("Staff settings could not be restored:", error); }
+}
+function saveStaffSettings() {
+  localStorage.setItem(STAFF_STORAGE_KEY, JSON.stringify(staffSettings));
+}
+function currentStaff(date, department) {
+  const override = staffSettings.daily?.[date]?.[department];
+  return override !== undefined && override !== "" ? Math.max(0, numberValue(override)) : Math.max(0, numberValue(staffSettings.general[department]));
+}
+function renderStaffPage() {
+  const generalBody = document.getElementById("general-staff-rows");
+  const dailyBody = document.getElementById("daily-staff-rows");
+  if (!generalBody || !dailyBody) return;
+  generalBody.replaceChildren();
+  STAFF_DEPARTMENTS.forEach(department => {
+    const row = generalBody.insertRow();
+    row.insertCell().textContent = department;
+    const cell = row.insertCell();
+    const input = document.createElement("input");
+    input.type = "number"; input.min = "0"; input.step = "1"; input.value = staffSettings.general[department] ?? 0;
+    input.className = "staff-number-input";
+    input.setAttribute("aria-label", department + " general staff");
+    input.addEventListener("change", () => {
+      staffSettings.general[department] = Math.max(0, numberValue(input.value));
+      saveStaffSettings(); renderStaffPage(); updateDailyDashboard();
+    });
+    cell.appendChild(input);
+  });
+  const dateInput = document.getElementById("staff-work-date");
+  if (dateInput && !dateInput.value) dateInput.value = dailyDateInput?.value || new Date().toISOString().slice(0,10);
+  const date = dateInput?.value || "";
+  dailyBody.replaceChildren();
+  STAFF_DEPARTMENTS.forEach(department => {
+    const row = dailyBody.insertRow();
+    row.insertCell().textContent = department;
+    const cell = row.insertCell();
+    const input = document.createElement("input");
+    input.type = "number"; input.min = "0"; input.step = "1"; input.placeholder = "Use baseline";
+    input.value = staffSettings.daily?.[date]?.[department] ?? "";
+    input.className = "staff-number-input";
+    input.setAttribute("aria-label", department + " staff on " + date);
+    input.addEventListener("change", () => {
+      staffSettings.daily[date] ||= {};
+      if (input.value === "") delete staffSettings.daily[date][department];
+      else staffSettings.daily[date][department] = Math.max(0, numberValue(input.value));
+      if (Object.keys(staffSettings.daily[date]).length === 0) delete staffSettings.daily[date];
+      saveStaffSettings(); renderStaffPage(); updateDailyDashboard();
+    });
+    cell.appendChild(input);
+    row.insertCell().textContent = String(staffSettings.general[department] ?? 0);
+  });
+  const hoursInput = document.getElementById("productive-hours");
+  if (hoursInput) {
+    hoursInput.value = staffSettings.productiveHours;
+    hoursInput.onchange = () => {
+      staffSettings.productiveHours = Math.max(0, Math.min(24, numberValue(hoursInput.value)));
+      saveStaffSettings(); updateDailyDashboard();
+    };
+  }
+}
+document.getElementById("staff-work-date")?.addEventListener("change", renderStaffPage);
+document.getElementById("analysis-date")?.addEventListener("change", () => {
+  const staffDate = document.getElementById("staff-work-date");
+  if (staffDate) staffDate.value = dailyDateInput.value;
+  renderStaffPage();
+});
+
+function schedulePickPackWork() {
+  const raw = calculateActualLabor();
+  if (!raw.ready) return { ready:false, allocations:new Map(), unscheduled:0, reasons:["Import Sales Orders and UPH Values."] };
+  const salesRows = allWorkbookRowsAsObjects("salesOrders");
+  const uphRows = allWorkbookRowsAsObjects("uphValues");
+  const rates = new Map();
+  uphRows.forEach(row => {
+    const client = String(valueFrom(row,"Client ID")).trim().toLowerCase();
+    const dept = String(valueFrom(row,"Department")).trim().toLowerCase();
+    const rate = numberValue(valueFrom(row,"UPH Goal"));
+    if (client && dept && rate > 0 && !rates.has(client+"|"+dept)) rates.set(client+"|"+dept,rate);
+  });
+  const tasks = [];
+  const reasons = [];
+  salesRows.forEach(row => {
+    const channel = channelCategory(valueFrom(row,"Channel"));
+    if (!["Retail","Web","Wholesale","Wholesale+VAS"].includes(channel)) return;
+    const client = String(valueFrom(row,"Client ID")).trim();
+    const channelName = channel === "Wholesale+VAS" ? "Wholesale" : channel;
+    [["Picking "+channelName,numberValue(valueFrom(row,"Picked Units")),"SLA Pick"],["Packing "+channelName,numberValue(valueFrom(row,"Packed Units")),"SLA Pack"]].forEach(([activity,units,sla]) => {
+      if (units <= 0) return;
+      const category = activity.startsWith("Picking") ? "Picking" : "Packing";
+      const rate = rates.get(client.toLowerCase()+"|"+activity.toLowerCase());
+      const start = dateKey(valueFrom(row,"Start Date"));
+      const deadline = dateKey(valueFrom(row,sla));
+      if (!rate) { reasons.push(category+" has missing UPH for client "+client); return; }
+      if (!start || !deadline) { reasons.push(category+" has a missing Start Date or "+sla+" deadline"); return; }
+      if (deadline < start) { reasons.push(category+" has a deadline before its Start Date"); return; }
+      tasks.push({category,units,hours:units/rate,start,deadline,orderId:String(valueFrom(row,"Order ID")).trim()});
+    });
+  });
+  tasks.sort((a,b)=>a.deadline.localeCompare(b.deadline) || a.start.localeCompare(b.start));
+  const allocations = new Map();
+  let unscheduled = 0;
+  tasks.forEach(task => {
+    let remaining = task.hours;
+    const end = new Date(task.deadline+"T12:00:00");
+    const start = new Date(task.start+"T12:00:00");
+    for (let day = new Date(end); day >= start && remaining > 0.000001; day.setDate(day.getDate()-1)) {
+      const date = day.toISOString().slice(0,10);
+      const staff = currentStaff(date,task.category);
+      const capacity = staff * staffSettings.productiveHours;
+      const key = date+"|"+task.category;
+      const existing = allocations.get(key) || {hours:0,units:0,orders:new Set(),capacity};
+      const available = Math.max(0,capacity-existing.hours);
+      const assigned = Math.min(remaining,available);
+      if (assigned > 0) {
+        existing.hours += assigned;
+        existing.units += task.units * assigned/task.hours;
+        existing.orders.add(task.orderId);
+        existing.capacity = capacity;
+        allocations.set(key,existing);
+        remaining -= assigned;
+      }
+    }
+    if (remaining > 0.000001) unscheduled += remaining;
+  });
+  return {ready:true,allocations,unscheduled,reasons:[...new Set(reasons)],taskCount:tasks.length};
+}
+function renderDailySchedule(date) {
+  const body = document.querySelector("#schedule-table tbody");
+  const summary = document.getElementById("schedule-summary");
+  const note = document.getElementById("schedule-note");
+  if (!body || !summary || !note) return;
+  body.replaceChildren(); summary.replaceChildren();
+  const plan = schedulePickPackWork();
+  if (!plan.ready) { note.textContent = plan.reasons.join(" "); return; }
+  ["Picking","Packing"].forEach(department => {
+    const allocation = plan.allocations.get(date+"|"+department) || {hours:0,units:0,orders:new Set(),capacity:currentStaff(date,department)*staffSettings.productiveHours};
+    const remaining = Math.max(0,allocation.capacity-allocation.hours);
+    const status = allocation.hours > allocation.capacity + 0.0001 ? "Over capacity" : allocation.hours > 0 ? "Scheduled" : allocation.capacity > 0 ? "Capacity available" : "No staff entered";
+    const row = body.insertRow();
+    [department,allocation.hours.toFixed(2),allocation.capacity.toFixed(2),remaining.toFixed(2),status].forEach(value => row.insertCell().textContent=value);
+  });
+  const scheduled = ["Picking","Packing"].reduce((sum,dept)=>sum+(plan.allocations.get(date+"|"+dept)?.hours || 0),0);
+  const totalCapacity = ["Picking","Packing"].reduce((sum,dept)=>sum+currentStaff(date,dept)*staffSettings.productiveHours,0);
+  const cards = [["RECOMMENDED PICK/PACK HOURS",scheduled.toFixed(2)],["PICK/PACK CAPACITY",totalCapacity.toFixed(2)],["HOURS WITHOUT CAPACITY",plan.unscheduled.toFixed(2)]];
+  cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="schedule-stat";const small=document.createElement("small");small.textContent=label;const strong=document.createElement("strong");strong.textContent=value;card.append(small,strong);summary.append(card);});
+  note.textContent = "Pick/Pack work is allocated backward from each SLA deadline, no earlier than Start Date, using remaining daily staff capacity. Orders may be split across days in this workload estimate. Receiving, Returns, and Putaway are shown in the raw Start Date analysis above but are not yet allocated across days because their deadline rule has not been defined. " + (plan.reasons.length ? "Items needing review: "+plan.reasons.slice(0,5).join("; ")+". " : "") + "Unscheduled hours are workload that could not fit before its deadline.";
 }
 
 function updateDashboard() {
