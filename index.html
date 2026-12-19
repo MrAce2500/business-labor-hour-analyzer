@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f4eee4">
+  <meta name="description" content="A private-first workspace for operational labor analysis and workforce planning.">
   <title>Bergen Labor Intelligence</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -12,73 +13,156 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#" aria-label="Bergen Labor Intelligence home">
+      <a class="brand" href="#overview" aria-label="Bergen Labor Intelligence home">
         <span class="brand-mark">B</span>
         <span><strong>BERGEN</strong><small>LABOR INTELLIGENCE</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
-      <nav>
-        <a class="nav-link active" href="#overview"><span>▦</span> Overview</a>
-        <a class="nav-link" href="#import"><span>⇧</span> Import data</a>
-        <a class="nav-link" href="#analysis"><span>⌁</span> Labor analysis</a>
-        <a class="nav-link" href="#staffing"><span>♙</span> Staffing plan</a>
+      <nav aria-label="Main navigation">
+        <a class="nav-link active" href="#overview" data-page-link="overview"><span>▦</span> Dashboard</a>
+        <a class="nav-link" href="#data" data-page-link="data"><span>⇧</span> Data Center</a>
+        <a class="nav-link" href="#validation" data-page-link="validation"><span>✓</span> Data Validation</a>
+        <a class="nav-link" href="#analysis" data-page-link="analysis"><span>⌁</span> Labor Analysis</a>
+        <a class="nav-link" href="#staffing" data-page-link="staffing"><span>♙</span> Staffing Planner</a>
+        <a class="nav-link" href="#ai" data-page-link="ai"><span>✳</span> AI Intelligence</a>
+        <a class="nav-link" href="#forecast" data-page-link="forecast"><span>↗</span> Forecasting</a>
+        <a class="nav-link" href="#reports" data-page-link="reports"><span>▤</span> Reports</a>
       </nav>
       <div class="sidebar-bottom">
         <div class="status-dot"></div>
-        <div><strong>Local workspace</strong><small>Your files stay in this browser</small></div>
+        <div><strong>Local workspace</strong><small>Workbook processing stays in this browser</small></div>
       </div>
     </aside>
 
-    <main class="main-content" id="overview">
+    <main class="main-content">
       <header class="topbar">
-        <div><span class="eyebrow">WORKFORCE PLANNING</span><h1>Labor intelligence</h1></div>
-        <div class="topbar-right"><span class="private-tag">PRIVATE WORKSPACE</span><div class="avatar">MA</div></div>
+        <div><span class="eyebrow">WORKFORCE PLANNING</span><h1 id="page-title">Dashboard</h1></div>
+        <div class="topbar-right"><span class="private-tag">LOCAL-FIRST WORKSPACE</span><div class="avatar">BI</div></div>
       </header>
 
-      <section class="welcome-row">
-        <div><h2>See the work. Plan the team.</h2><p>Turn operational data into clear labor-hour insights and smarter staffing decisions.</p></div>
-        <a class="primary-button" href="#import">＋ Import workbook</a>
+      <section class="page active-page" id="page-overview" data-page="overview">
+        <section class="welcome-row">
+          <div><h2>See the work. Plan the team.</h2><p>Turn operational data into clear labor-hour insights and smarter staffing decisions.</p></div>
+          <a class="primary-button" href="#data" data-page-link="data">＋ Import workbook</a>
+        </section>
+        <section class="metric-grid" aria-label="Workspace summary">
+          <article class="metric-card"><span class="metric-label">WORKBOOK STATUS</span><strong id="file-status">No file loaded</strong><small id="file-detail">Import an Excel or CSV file to begin</small></article>
+          <article class="metric-card"><span class="metric-label">ROWS DETECTED</span><strong id="row-count">—</strong><small>Records in selected sheet</small></article>
+          <article class="metric-card"><span class="metric-label">COLUMNS DETECTED</span><strong id="column-count">—</strong><small>Available data fields</small></article>
+          <article class="metric-card accent-card"><span class="metric-label">NEXT STEP</span><strong>Validate data</strong><small>Check fields before calculating labor</small></article>
+        </section>
+        <section class="content-grid">
+          <article class="panel">
+            <div class="panel-heading"><div><span class="section-kicker">YOUR WORKFLOW</span><h3>From workbook to workforce plan</h3><p>Each stage builds on the data before it.</p></div></div>
+            <div class="workflow-list">
+              <div><b>01</b><span><strong>Import operational data</strong><small>Bring in an Excel or CSV workbook.</small></span><em class="workflow-state">Available</em></div>
+              <div><b>02</b><span><strong>Validate and map fields</strong><small>Identify missing values and connect columns.</small></span><em>Next</em></div>
+              <div><b>03</b><span><strong>Calculate labor demand</strong><small>Translate volumes and UPHs into labor hours.</small></span><em>Planned</em></div>
+              <div><b>04</b><span><strong>Plan staffing with context</strong><small>Compare demand, shifts, and available capacity.</small></span><em>Planned</em></div>
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><span class="section-kicker">DESIGN PRINCIPLE</span><h3>Your data stays yours</h3><p>The application and the uploaded operational data are separate.</p></div><span class="file-icon">⌑</span></div>
+            <div class="privacy-card"><strong>Local-first data handling</strong><p>Workbook previews are processed in your browser. Files are not committed to this public code repository.</p></div>
+            <a class="text-link" href="#data" data-page-link="data">Open the Data Center →</a>
+          </article>
+        </section>
       </section>
 
-      <section class="metric-grid" aria-label="Workspace summary">
-        <article class="metric-card"><span class="metric-label">WORKBOOK STATUS</span><strong id="file-status">No file loaded</strong><small id="file-detail">Import an Excel or CSV file to begin</small></article>
-        <article class="metric-card"><span class="metric-label">ROWS DETECTED</span><strong id="row-count">—</strong><small>Records in selected sheet</small></article>
-        <article class="metric-card"><span class="metric-label">COLUMNS DETECTED</span><strong id="column-count">—</strong><small>Available data fields</small></article>
-        <article class="metric-card accent-card"><span class="metric-label">NEXT STEP</span><strong>Map your data</strong><small>Connect fields to labor analysis</small></article>
+      <section class="page" id="page-data" data-page="data" hidden>
+        <div class="page-intro"><span class="section-kicker">STEP 01 · DATA INTAKE</span><h2>Data Center</h2><p>Upload a workbook, inspect its worksheets, and preview the source records before analysis.</p></div>
+        <section class="content-grid">
+          <article class="panel import-panel">
+            <div class="panel-heading"><div><h3>Bring in your data</h3><p>Start with the workbook your operation already uses.</p></div><span class="file-icon">↥</span></div>
+            <label class="drop-zone" id="drop-zone" for="file-input">
+              <span class="upload-symbol">↑</span><strong>Drop your workbook here</strong>
+              <span>or <u>browse files</u> on your computer</span>
+              <small>Supports .xlsx, .xls, and .csv</small>
+              <input id="file-input" type="file" accept=".xlsx,.xls,.csv">
+            </label>
+            <div class="privacy-note"><span>⌑</span><span><strong>Local processing</strong><br>The current prototype reads your selected file in this browser. It does not send the workbook to this website.</span></div>
+            <div id="import-message" class="message" role="status">No workbook selected yet.</div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h3>Workbook structure</h3><p>Choose a worksheet to inspect its contents.</p></div><span class="step-number">02</span></div>
+            <div class="structure-list">
+              <div><span class="structure-icon">▤</span><span><strong>Source sheets</strong><small>Worksheets found in the workbook</small></span><b id="sheet-count">—</b></div>
+              <div><span class="structure-icon">⌗</span><span><strong>Column recognition</strong><small>Dates, departments, volumes and UPHs</small></span><b id="mapping-status">Pending</b></div>
+              <div><span class="structure-icon">✓</span><span><strong>Data quality</strong><small>Missing or inconsistent values</small></span><b>Not checked</b></div>
+            </div>
+            <label class="field-label" for="sheet-select">WORKSHEET</label>
+            <select id="sheet-select" disabled><option>Import a workbook first</option></select>
+            <div class="mini-metrics"><div><small>ROWS</small><strong id="data-row-count">—</strong></div><div><small>COLUMNS</small><strong id="data-column-count">—</strong></div></div>
+          </article>
+        </section>
+        <section class="panel preview-panel">
+          <div class="panel-heading preview-heading"><div><span class="section-kicker">SOURCE PREVIEW</span><h3>Workbook records</h3><p id="preview-caption">A preview will appear after you import a file.</p></div><span class="preview-count" id="preview-count">0 records</span></div>
+          <div class="table-wrap"><table id="preview-table"><tbody><tr><td class="empty-state">Your imported data will appear here.</td></tr></tbody></table></div>
+        </section>
       </section>
 
-      <section class="content-grid">
-        <article class="panel import-panel" id="import">
-          <div class="panel-heading"><div><span class="section-kicker">STEP 01</span><h3>Bring in your data</h3><p>Start with the workbook your operation already uses.</p></div><span class="file-icon">↥</span></div>
-          <label class="drop-zone" id="drop-zone" for="file-input">
-            <span class="upload-symbol">↑</span>
-            <strong>Drop your workbook here</strong>
-            <span>or <u>browse files</u> on your computer</span>
-            <small>Supports .xlsx, .xls, and .csv</small>
-            <input id="file-input" type="file" accept=".xlsx,.xls,.csv">
-          </label>
-          <div class="privacy-note"><span>⌑</span><span><strong>Data stays local</strong><br>Your selected file is read in this browser and is not uploaded to a server.</span></div>
-          <div id="import-message" class="message" role="status">No workbook selected yet.</div>
-        </article>
-
-        <article class="panel" id="analysis">
-          <div class="panel-heading"><div><span class="section-kicker">STEP 02</span><h3>Understand the structure</h3><p>We'll inspect the selected sheet before calculating anything.</p></div><span class="step-number">02</span></div>
-          <div class="structure-list">
-            <div><span class="structure-icon">▤</span><span><strong>Source sheets</strong><small>Choose the worksheet to analyze</small></span><b id="sheet-count">—</b></div>
-            <div><span class="structure-icon">⌗</span><span><strong>Column recognition</strong><small>Identify dates, departments, volumes and UPHs</small></span><b id="mapping-status">Pending</b></div>
-            <div><span class="structure-icon">✓</span><span><strong>Data quality</strong><small>Check for missing or inconsistent values</small></span><b>Pending</b></div>
-          </div>
-          <label class="field-label" for="sheet-select">WORKSHEET</label>
-          <select id="sheet-select" disabled><option>Import a workbook first</option></select>
-        </article>
+      <section class="page" id="page-validation" data-page="validation" hidden>
+        <div class="page-intro"><span class="section-kicker">STEP 02 · QUALITY CONTROL</span><h2>Data Validation</h2><p>Catch incomplete, inconsistent, or unusual source data before it affects labor calculations.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card"><span>01</span><h3>Missing values</h3><p>Find blank dates, volumes, departments, and UPH rates.</p></article>
+          <article class="feature-card"><span>02</span><h3>Duplicate records</h3><p>Flag possible duplicate orders or repeated source rows.</p></article>
+          <article class="feature-card"><span>03</span><h3>Unrecognized fields</h3><p>Identify columns that need manual mapping or clarification.</p></article>
+          <article class="feature-card"><span>04</span><h3>Outlier checks</h3><p>Highlight unusual volumes or productivity values for review.</p></article>
+        </div>
+        <div class="coming-panel"><span class="coming-label">NEXT DEVELOPMENT STEP</span><h3>Validation results will appear here</h3><p>First, we'll build a column-mapping layer so each check knows which fields represent dates, departments, order quantities, and UPHs.</p><a class="text-link" href="#data" data-page-link="data">Return to Data Center →</a></div>
       </section>
 
-      <section class="panel preview-panel" id="staffing">
-        <div class="panel-heading preview-heading"><div><span class="section-kicker">DATA PREVIEW</span><h3>What your workbook contains</h3><p id="preview-caption">A preview will appear after you import a file.</p></div><span class="preview-count" id="preview-count">0 records</span></div>
-        <div class="table-wrap"><table id="preview-table"><tbody><tr><td class="empty-state">Your imported data will appear here.</td></tr></tbody></table></div>
+      <section class="page" id="page-analysis" data-page="analysis" hidden>
+        <div class="page-intro"><span class="section-kicker">STEP 03 · CALCULATION ENGINE</span><h2>Labor Analysis</h2><p>Convert operational volumes and productivity rates into traceable labor-hour calculations.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card"><span>01</span><h3>Department hours</h3><p>Calculate labor requirements for each operational department.</p></article>
+          <article class="feature-card"><span>02</span><h3>Client breakdown</h3><p>See how individual clients contribute to total workload.</p></article>
+          <article class="feature-card"><span>03</span><h3>Order categories</h3><p>Separate workload by receiving, returns, retail, web, and wholesale.</p></article>
+          <article class="feature-card"><span>04</span><h3>Traceable math</h3><p>Show the source values and formulas behind every result.</p></article>
+        </div>
+        <div class="coming-panel"><span class="coming-label">PLANNED</span><h3>Deterministic calculations first</h3><p>Core labor-hour math will be handled by code and explicit UPH rules. AI will explain results, not invent them.</p></div>
       </section>
 
-      <footer><span>BERGEN LABOR INTELLIGENCE</span><span>Early prototype · Built for operational analysis</span></footer>
+      <section class="page" id="page-staffing" data-page="staffing" hidden>
+        <div class="page-intro"><span class="section-kicker">STEP 04 · WORKFORCE PLANNING</span><h2>Staffing Planner</h2><p>Translate labor demand into practical staffing requirements by department, date, and shift.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card"><span>01</span><h3>Staffing equivalents</h3><p>Convert labor hours into required employee equivalents using configurable productive hours.</p></article>
+          <article class="feature-card"><span>02</span><h3>Shift allocation</h3><p>Assign work to shifts using due dates, SLAs, and operational rules.</p></article>
+          <article class="feature-card"><span>03</span><h3>Capacity comparison</h3><p>Compare required labor with planned or available capacity.</p></article>
+          <article class="feature-card"><span>04</span><h3>What-if scenarios</h3><p>Test changes in volume, productivity, and shift availability.</p></article>
+        </div>
+        <div class="coming-panel"><span class="coming-label">PLANNED</span><h3>Staffing recommendations with explainable assumptions</h3><p>Every recommendation will show its labor-hour basis, productive-time assumption, and rounding logic.</p></div>
+      </section>
+
+      <section class="page" id="page-ai" data-page="ai" hidden>
+        <div class="page-intro"><span class="section-kicker">STEP 05 · ASSISTED DECISION-MAKING</span><h2>AI Intelligence</h2><p>Ask operational questions and get explanations grounded in the workbook and calculation results.</p></div>
+        <div class="ai-preview"><div class="ai-orb">✳</div><span class="coming-label">PLANNED AI WORKSPACE</span><h3>Ask questions about your operation.</h3><p>Examples of the questions this workspace will support:</p><div class="prompt-list"><span>Why is Inventory's labor demand higher tomorrow?</span><span>Which departments have the largest workload increase?</span><span>What changes if order volume rises by 15%?</span><span>Explain today's staffing recommendation.</span></div></div>
+        <p class="safety-note">AI responses will be grounded in calculated results and source data. Private workbook information will only be sent to an AI service through a deliberately designed, secure connection.</p>
+      </section>
+
+      <section class="page" id="page-forecast" data-page="forecast" hidden>
+        <div class="page-intro"><span class="section-kicker">STEP 06 · FORWARD-LOOKING ANALYSIS</span><h2>Forecasting</h2><p>Estimate future workload and labor needs using historical patterns and known demand.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card"><span>01</span><h3>Volume forecasts</h3><p>Estimate future order volume by date, client, and category.</p></article>
+          <article class="feature-card"><span>02</span><h3>Labor forecasts</h3><p>Translate forecasted volume into projected labor hours.</p></article>
+          <article class="feature-card"><span>03</span><h3>Trend detection</h3><p>Identify recurring patterns, seasonality, and unusual changes.</p></article>
+          <article class="feature-card"><span>04</span><h3>Forecast accuracy</h3><p>Compare projected workload with actual results over time.</p></article>
+        </div>
+        <div class="coming-panel"><span class="coming-label">PLANNED</span><h3>Forecasts need reliable history</h3><p>We'll add forecasting after the import, validation, and calculation foundations are dependable.</p></div>
+      </section>
+
+      <section class="page" id="page-reports" data-page="reports" hidden>
+        <div class="page-intro"><span class="section-kicker">STEP 07 · OUTPUTS</span><h2>Reports</h2><p>Turn analysis into clear summaries that can be reviewed, exported, and shared appropriately.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card"><span>01</span><h3>Excel exports</h3><p>Export detailed calculations and department summaries.</p></article>
+          <article class="feature-card"><span>02</span><h3>PDF summaries</h3><p>Create concise reports for operational meetings.</p></article>
+          <article class="feature-card"><span>03</span><h3>Visual comparisons</h3><p>Present workload, productivity, and staffing trends.</p></article>
+          <article class="feature-card"><span>04</span><h3>Audit trail</h3><p>Keep assumptions and source references alongside results.</p></article>
+        </div>
+        <div class="coming-panel"><span class="coming-label">PLANNED</span><h3>Reports built from verified results</h3><p>Exports will be generated from the same calculation engine used by Labor Analysis and Staffing Planner.</p></div>
+      </section>
+
+      <footer><span>BERGEN LABOR INTELLIGENCE</span><span>Early prototype · Operational data stays separate from public source code</span></footer>
     </main>
   </div>
 </body>
