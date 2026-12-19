@@ -42,7 +42,9 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .import-status{font-size:10px;color:var(--green)}
 .import-status.is-error{color:#b34e32}
 .import-filename{font-size:9px;color:var(--muted);overflow-wrap:anywhere;line-height:1.4}
-.import-result-meta{display:flex;align-items:end;justify-content:space-between;gap:10px;margin-top:11px}
+.import-result-meta{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:11px}
+.import-result-meta label{flex:1 1 100%}
+.import-result-meta .import-records{margin-right:auto;padding-bottom:0}
 .import-result-meta label{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;font-size:8px;letter-spacing:1px;color:#8b8478;font-weight:700}
 .import-result-meta select{font-size:10px;padding:7px;max-width:100%}
 .import-records{font-size:9px;color:var(--muted);white-space:nowrap;padding-bottom:7px}
