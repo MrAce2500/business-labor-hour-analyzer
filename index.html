@@ -18,8 +18,10 @@
         <span><strong>LABOR</strong><small>INTELLIGENCE</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
-      <a class="nav-link active" href="#overview" data-page-link="overview"><span>▦</span> Dashboard</a>
-      <a class="nav-link" href="#imports" data-page-link="imports"><span>⇧</span> Imports</a>
+      <nav aria-label="Main navigation">
+        <a class="nav-link active" href="#overview" data-page-link="overview"><span>▦</span> Dashboard</a>
+        <a class="nav-link" href="#imports" data-page-link="imports"><span>⇧</span> Imports</a>
+      </nav>
       <div class="sidebar-bottom">
         <div class="status-dot"></div>
         <div><strong>Local workspace</strong><small>Workbook processing stays in this browser</small></div>
@@ -37,16 +39,16 @@
           <div><h2>See the work. Plan the team.</h2><p>Turn operational data into clear labor-hour insights and smarter staffing decisions.</p></div>
         </section>
         <section class="metric-grid" aria-label="Workspace summary">
-          <article class="metric-card"><span class="metric-label">WORKBOOK STATUS</span><strong id="file-status">No file loaded</strong><small id="file-detail">Import an Excel or CSV file to begin</small></article>
-          <article class="metric-card"><span class="metric-label">ROWS DETECTED</span><strong id="row-count">—</strong><small>Records in selected sheet</small></article>
-          <article class="metric-card"><span class="metric-label">COLUMNS DETECTED</span><strong id="column-count">—</strong><small>Available data fields</small></article>
-          <article class="metric-card accent-card"><span class="metric-label">NEXT STEP</span><strong>Validate data</strong><small>Check fields before calculating labor</small></article>
+          <article class="metric-card"><span class="metric-label">WORKBOOK STATUS</span><strong id="file-status">No files loaded</strong><small id="file-detail">Import your source workbooks to begin</small></article>
+          <article class="metric-card"><span class="metric-label">IMPORTS COMPLETE</span><strong id="import-count">0 of 4</strong><small>Required source categories loaded</small></article>
+          <article class="metric-card"><span class="metric-label">SOURCE DATA</span><strong id="record-count">—</strong><small>Records across loaded imports</small></article>
+          <article class="metric-card accent-card"><span class="metric-label">NEXT STEP</span><strong>Validate data</strong><small>Check source fields before calculations</small></article>
         </section>
         <section class="content-grid">
           <article class="panel">
             <div class="panel-heading"><div><span class="section-kicker">YOUR WORKFLOW</span><h3>From workbook to workforce plan</h3><p>Each stage builds on the data before it.</p></div></div>
             <div class="workflow-list">
-              <div><b>01</b><span><strong>Import operational data</strong><small>Bring in an Excel or CSV workbook.</small></span><em class="workflow-state">Available</em></div>
+              <div><b>01</b><span><strong>Import operational data</strong><small>Load the four source workbooks.</small></span><em class="workflow-state">Available</em></div>
               <div><b>02</b><span><strong>Validate and map fields</strong><small>Identify missing values and connect columns.</small></span><em>Next</em></div>
               <div><b>03</b><span><strong>Calculate labor demand</strong><small>Translate volumes and UPHs into labor hours.</small></span><em>Planned</em></div>
               <div><b>04</b><span><strong>Plan staffing with context</strong><small>Compare demand, shifts, and available capacity.</small></span><em>Planned</em></div>
@@ -54,40 +56,87 @@
           </article>
           <article class="panel">
             <div class="panel-heading"><div><span class="section-kicker">DESIGN PRINCIPLE</span><h3>Your data stays yours</h3><p>The application and the uploaded operational data are separate.</p></div><span class="file-icon">⌑</span></div>
-            <div class="privacy-card"><strong>Local-first data handling</strong><p>Workbook previews are processed in your browser. Files are not committed to this public code repository.</p></div>
+            <div class="privacy-card"><strong>Local-first data handling</strong><p>Workbook previews are processed in your browser. Files are not sent to a backend or committed to this public code repository.</p></div>
           </article>
         </section>
       </section>
 
-
       <section class="page" id="page-imports" data-page="imports" hidden>
-        <div class="page-intro"><span class="section-kicker">DATA INTAKE</span><h2>Imports</h2><p>Upload an Excel or CSV workbook and inspect its worksheets. Your file is processed locally in this browser.</p></div>
-        <section class="content-grid">
-          <article class="panel import-panel">
-            <div class="panel-heading"><div><h3>Import a workbook</h3><p>Select a file from your computer to get started.</p></div><span class="file-icon">↥</span></div>
-            <label class="drop-zone" id="drop-zone" for="file-input">
-              <span class="upload-symbol">↑</span><strong>Drop your workbook here</strong>
-              <span>or <u>browse files</u> on your computer</span>
-              <small>Supports .xlsx, .xls, and .csv</small>
-              <input id="file-input" type="file" accept=".xlsx,.xls,.csv">
-            </label>
-            <div class="privacy-note"><span>⌑</span><span><strong>Local processing</strong><br>The selected workbook is read in your browser. It is not uploaded to this website or committed to the public repository.</span></div>
-            <div id="import-message" class="message" role="status">No workbook selected yet.</div>
-          </article>
-          <article class="panel">
-            <div class="panel-heading"><div><h3>Workbook details</h3><p>Choose a worksheet to preview its records.</p></div><span class="step-number">01</span></div>
-            <div class="structure-list">
-              <div><span class="structure-icon">▤</span><span><strong>Worksheets</strong><small>Sheets found in the workbook</small></span><b id="sheet-count">—</b></div>
-              <div><span class="structure-icon">⌗</span><span><strong>Selected sheet</strong><small>Current preview selection</small></span><b id="mapping-status">Pending</b></div>
+        <div class="page-intro"><span class="section-kicker">DATA INTAKE</span><h2>Imports</h2><p>Load the four source workbooks used by the labor planning workspace. Files are read locally in your browser.</p></div>
+
+        <section class="import-card import-card-primary" data-import="salesOrders">
+          <div class="import-card-heading">
+            <div><span class="import-index">01 · PRIMARY DATA SOURCE</span><h3>Sales Orders</h3><p>Order-level activity, units, dates, and status.</p></div>
+            <span class="file-icon">↥</span>
+          </div>
+          <label class="drop-zone import-drop-zone" for="file-salesOrders">
+            <span class="upload-symbol">↑</span><strong>Drop Sales Orders workbook here</strong>
+            <span>or <u>browse files</u> on your computer</span>
+            <small>Excel or CSV · Expected order-level columns</small>
+            <input id="file-salesOrders" class="import-file-input" type="file" accept=".xlsx,.xls,.csv">
+          </label>
+          <div class="import-result" aria-live="polite">
+            <div class="import-result-main"><strong class="import-status">No file selected</strong><small class="import-filename">Required fields: Order ID, Client ID, Channel, dates, SLAs, units, Status</small></div>
+            <div class="import-result-meta"><label>WORKSHEET<select class="import-sheet-select" disabled><option>Awaiting workbook</option></select></label><span class="import-records">— records</span></div>
+          </div>
+        </section>
+
+        <section class="import-card-grid">
+          <article class="import-card" data-import="uphValues">
+            <div class="import-card-heading">
+              <div><span class="import-index">02 · PRODUCTIVITY STANDARDS</span><h3>UPH Values</h3><p>Department and client productivity goals.</p></div>
+              <span class="file-icon">↥</span>
             </div>
-            <label class="field-label" for="sheet-select">WORKSHEET</label>
-            <select id="sheet-select" disabled><option>Import a workbook first</option></select>
-            <div class="mini-metrics"><div><small>ROWS</small><strong id="data-row-count">—</strong></div><div><small>COLUMNS</small><strong id="data-column-count">—</strong></div></div>
+            <label class="drop-zone import-drop-zone" for="file-uphValues">
+              <span class="upload-symbol">↑</span><strong>Drop UPH workbook here</strong>
+              <span>or <u>browse files</u></span>
+              <small>Excel or CSV · Department, Client ID, UPH Goal, Stretch Goal, Tier</small>
+              <input id="file-uphValues" class="import-file-input" type="file" accept=".xlsx,.xls,.csv">
+            </label>
+            <div class="import-result" aria-live="polite">
+              <div class="import-result-main"><strong class="import-status">No file selected</strong><small class="import-filename">Includes All Departments (Flat) and department worksheets</small></div>
+              <div class="import-result-meta"><label>WORKSHEET<select class="import-sheet-select" disabled><option>Awaiting workbook</option></select></label><span class="import-records">— records</span></div>
+            </div>
+          </article>
+
+          <article class="import-card" data-import="shiftSchedule">
+            <div class="import-card-heading">
+              <div><span class="import-index">03 · STAFFING CAPACITY</span><h3>Shift Schedule</h3><p>Department shifts and scheduled headcount.</p></div>
+              <span class="file-icon">↥</span>
+            </div>
+            <label class="drop-zone import-drop-zone" for="file-shiftSchedule">
+              <span class="upload-symbol">↑</span><strong>Drop Shift Schedule workbook here</strong>
+              <span>or <u>browse files</u></span>
+              <small>Excel or CSV · Department, Shift, Headcount</small>
+              <input id="file-shiftSchedule" class="import-file-input" type="file" accept=".xlsx,.xls,.csv">
+            </label>
+            <div class="import-result" aria-live="polite">
+              <div class="import-result-main"><strong class="import-status">No file selected</strong><small class="import-filename">Staffing List and Shift Summary worksheets</small></div>
+              <div class="import-result-meta"><label>WORKSHEET<select class="import-sheet-select" disabled><option>Awaiting workbook</option></select></label><span class="import-records">— records</span></div>
+            </div>
+          </article>
+
+          <article class="import-card" data-import="forecastVolume">
+            <div class="import-card-heading">
+              <div><span class="import-index">04 · PLANNING INPUT</span><h3>Forecasted Volume</h3><p>Expected future units by client, channel, and date.</p></div>
+              <span class="file-icon">↥</span>
+            </div>
+            <label class="drop-zone import-drop-zone" for="file-forecastVolume">
+              <span class="upload-symbol">↑</span><strong>Drop Forecasted Volume workbook here</strong>
+              <span>or <u>browse files</u></span>
+              <small>Flexible Excel or CSV · Date, Client ID, Channel, Volume (Units)</small>
+              <input id="file-forecastVolume" class="import-file-input" type="file" accept=".xlsx,.xls,.csv">
+            </label>
+            <div class="import-result" aria-live="polite">
+              <div class="import-result-main"><strong class="import-status">No file selected</strong><small class="import-filename">Forecast layout can be adjusted once the source file is available</small></div>
+              <div class="import-result-meta"><label>WORKSHEET<select class="import-sheet-select" disabled><option>Awaiting workbook</option></select></label><span class="import-records">— records</span></div>
+            </div>
           </article>
         </section>
-        <section class="panel preview-panel">
-          <div class="panel-heading preview-heading"><div><span class="section-kicker">SOURCE PREVIEW</span><h3>Workbook records</h3><p id="preview-caption">A preview will appear after you import a file.</p></div><span class="preview-count" id="preview-count">0 records</span></div>
-          <div class="table-wrap"><table id="preview-table"><tbody><tr><td class="empty-state">Your imported data will appear here.</td></tr></tbody></table></div>
+
+        <section class="panel import-preview-panel">
+          <div class="panel-heading preview-heading"><div><span class="section-kicker">SOURCE PREVIEW</span><h3 id="import-preview-title">No worksheet selected</h3><p id="import-preview-caption">After importing a workbook, choose its worksheet to inspect a sample of the data.</p></div><span class="preview-count" id="import-preview-count">0 records</span></div>
+          <div class="table-wrap"><table id="import-preview-table"><tbody><tr><td class="empty-state">Your imported data preview will appear here.</td></tr></tbody></table></div>
         </section>
       </section>
 
