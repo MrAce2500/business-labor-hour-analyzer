@@ -8,7 +8,7 @@
   <title>Labor Intelligence</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=staff-scheduler-1" defer></script>
+  <script src="app.js?v=staff-scheduler-2" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -103,7 +103,11 @@
       <section class="page" id="page-staff" data-page="staff" hidden>
         <div class="page-intro"><span class="section-kicker">WORKFORCE CAPACITY</span><h2>Staff</h2><p>Set the normal staffing level for each department, then add date-specific adjustments when the actual headcount changes.</p></div>
         <section class="panel staff-panel">
-          <div class="panel-heading"><div><span class="section-kicker">BASELINE STAFFING</span><h3>General staff on hand</h3><p>Used on any date without a specific override.</p></div><span class="panel-icon">♙</span></div>
+          <div class="panel-heading"><div><span class="section-kicker">IMPORT STAFFING</span><h3>Load department headcount</h3><p>Pull the general staffing baseline from the imported Shift Schedule workbook.</p></div><span class="panel-icon">⇧</span></div>
+          <div class="staff-import-actions"><button class="dashboard-action" id="import-staff-button" type="button">Import staff by department</button><span id="staff-import-status" class="staff-import-status" aria-live="polite">No Shift Schedule workbook loaded yet. Import it on the Imports page first.</span></div>
+        </section>
+        <section class="panel staff-panel">
+          <div class="panel-heading"><div><span class="section-kicker">BASELINE STAFFING</span><h3>General staff on hand</h3><p>Used on any date without a specific override. Imported counts can be edited here.</p></div><span class="panel-icon">♙</span></div>
           <div class="staff-table-wrap"><table class="staff-table"><thead><tr><th>Department</th><th>Staff on hand</th></tr></thead><tbody id="general-staff-rows"></tbody></table></div>
         </section>
         <section class="panel staff-panel">
