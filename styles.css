@@ -42,9 +42,10 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .import-status{font-size:10px;color:var(--green)}
 .import-status.is-error{color:#b34e32}
 .import-filename{font-size:9px;color:var(--muted);overflow-wrap:anywhere;line-height:1.4}
-.import-result-meta{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:11px}
-.import-result-meta label{flex:1 1 100%}
-.import-result-meta .import-records{margin-right:auto;padding-bottom:0}
+.import-result-meta{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:9px;margin-top:11px}
+.import-result-meta label{grid-column:1/-1;min-width:0}
+.import-result-meta .import-records{margin-right:0;padding:0;align-self:center}
+.import-result-meta .remove-import{grid-column:3;align-self:center}
 .import-result-meta label{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;font-size:8px;letter-spacing:1px;color:#8b8478;font-weight:700}
 .import-result-meta select{font-size:10px;padding:7px;max-width:100%}
 .import-records{font-size:9px;color:var(--muted);white-space:nowrap;padding-bottom:7px}
@@ -57,3 +58,14 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .remove-import{border:1px solid #e3c9b8;background:#fffaf5;color:#a64e2b;border-radius:6px;padding:7px 9px;font:600 9px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
 .remove-import:hover{background:#f8e8dc}
 .remove-import[hidden]{display:none}
+
+
+/* Imported workbooks collapse into a compact, replaceable state. */
+.import-card.has-import .import-drop-zone{min-height:54px!important;height:54px;padding:9px 14px;flex-direction:row;justify-content:flex-start;gap:10px;text-align:left;background:#f7f1e8;border-style:solid;border-color:#e8d8c5}
+.import-card.has-import .import-drop-zone .upload-symbol{width:27px;height:27px;flex:0 0 27px;margin:0;font-size:16px}
+.import-card.has-import .import-drop-zone span:not(.upload-symbol),
+.import-card.has-import .import-drop-zone small{display:none}
+.import-card.has-import .import-drop-zone strong{font-size:11px;color:#625b50}
+.import-card.has-import .import-result{margin-top:10px}
+.import-preview-panel .table-wrap{max-height:520px;overflow:auto}
+.import-preview-panel table{min-width:max-content}
