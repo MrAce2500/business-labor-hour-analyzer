@@ -40,7 +40,7 @@
         </section>
         <section class="metric-grid" aria-label="Workspace summary">
           <article class="metric-card"><span class="metric-label">WORKBOOK STATUS</span><strong id="file-status">No files loaded</strong><small id="file-detail">Import your source workbooks to begin</small></article>
-          <article class="metric-card"><span class="metric-label">IMPORTS COMPLETE</span><strong id="import-count">0 of 4</strong><small>Required source categories loaded</small></article>
+          <article class="metric-card"><span class="metric-label">IMPORTS COMPLETE</span><strong id="import-count">0 of 5</strong><small>Required source categories loaded</small></article>
           <article class="metric-card"><span class="metric-label">SOURCE DATA</span><strong id="record-count">—</strong><small>Records across loaded imports</small></article>
           <article class="metric-card accent-card"><span class="metric-label">NEXT STEP</span><strong>Validate data</strong><small>Check source fields before calculations</small></article>
         </section>
@@ -48,7 +48,7 @@
           <article class="panel">
             <div class="panel-heading"><div><span class="section-kicker">YOUR WORKFLOW</span><h3>From workbook to workforce plan</h3><p>Each stage builds on the data before it.</p></div></div>
             <div class="workflow-list">
-              <div><b>01</b><span><strong>Import operational data</strong><small>Load the four source workbooks.</small></span><em class="workflow-state">Available</em></div>
+              <div><b>01</b><span><strong>Import operational data</strong><small>Load the five source workbooks.</small></span><em class="workflow-state">Available</em></div>
               <div><b>02</b><span><strong>Validate and map fields</strong><small>Identify missing values and connect columns.</small></span><em>Next</em></div>
               <div><b>03</b><span><strong>Calculate labor demand</strong><small>Translate volumes and UPHs into labor hours.</small></span><em>Planned</em></div>
               <div><b>04</b><span><strong>Plan staffing with context</strong><small>Compare demand, shifts, and available capacity.</small></span><em>Planned</em></div>
@@ -112,6 +112,23 @@
             </label>
             <div class="import-result" aria-live="polite">
               <div class="import-result-main"><strong class="import-status">No file selected</strong><small class="import-filename">Staffing List and Shift Summary worksheets</small></div>
+              <div class="import-result-meta"><label>WORKSHEET<select class="import-sheet-select" disabled><option>Awaiting workbook</option></select></label><span class="import-records">— records</span></div>
+            </div>
+          </article>
+
+          <article class="import-card" data-import="slaDeadlines">
+            <div class="import-card-heading">
+              <div><span class="import-index">05 · DEADLINE RULES</span><h3>SLA Deadlines</h3><p>Department-level SLA timing rules and cutoff exceptions.</p></div>
+              <span class="file-icon">↥</span>
+            </div>
+            <label class="drop-zone import-drop-zone" for="file-slaDeadlines">
+              <span class="upload-symbol">↑</span><strong>Drop SLA Deadlines workbook here</strong>
+              <span>or <u>browse files</u></span>
+              <small>Excel or CSV · Department, SLA Days, cutoff rules</small>
+              <input id="file-slaDeadlines" class="import-file-input" type="file" accept=".xlsx,.xls,.csv">
+            </label>
+            <div class="import-result" aria-live="polite">
+              <div class="import-result-main"><strong class="import-status">No file selected</strong><small class="import-filename">SLA rules and special cutoff conditions</small></div>
               <div class="import-result-meta"><label>WORKSHEET<select class="import-sheet-select" disabled><option>Awaiting workbook</option></select></label><span class="import-records">— records</span></div>
             </div>
           </article>
