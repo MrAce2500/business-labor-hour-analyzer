@@ -242,7 +242,7 @@ function calculateActualLabor() {
   const departments = new Map();
   let activeOrders = 0;
   let unsupportedChannelUnits = 0;
-  const addWork = (department, client, units) => {
+  const addWork = (department, client, units, order, slaField) => {
     if (!units || units <= 0) return;
     if (!departments.has(department)) departments.set(department, {
       department, units: 0, matchedUnits: 0, unmatchedUnits: 0,
