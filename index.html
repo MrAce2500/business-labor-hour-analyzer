@@ -35,28 +35,83 @@
       </header>
 
       <section class="page active-page" id="page-overview" data-page="overview">
-        <section class="welcome-row">
-          <div><h2>See the work. Plan the team.</h2><p>Turn operational data into clear labor-hour insights and smarter staffing decisions.</p></div>
+        <section class="dashboard-hero">
+          <div>
+            <span class="section-kicker">OPERATIONS SNAPSHOT</span>
+            <h2>See the work. Plan the team.</h2>
+            <p>Your operational data, labor demand, and staffing picture — all in one place.</p>
+          </div>
+          <a class="dashboard-action" href="#imports" data-page-link="imports">Manage data <span>↗</span></a>
         </section>
-        <section class="metric-grid" aria-label="Workspace summary">
-          <article class="metric-card"><span class="metric-label">WORKBOOK STATUS</span><strong id="file-status">No files loaded</strong><small id="file-detail">Import your source workbooks to begin</small></article>
-          <article class="metric-card"><span class="metric-label">IMPORTS COMPLETE</span><strong id="import-count">0 of 5</strong><small>Required source categories loaded</small></article>
-          <article class="metric-card"><span class="metric-label">SOURCE DATA</span><strong id="record-count">—</strong><small>Records across loaded imports</small></article>
-          <article class="metric-card accent-card"><span class="metric-label">NEXT STEP</span><strong>Validate data</strong><small>Check source fields before calculations</small></article>
+
+        <section class="metric-grid dashboard-metrics" aria-label="Workspace summary">
+          <article class="metric-card dashboard-metric">
+            <div class="metric-topline"><span class="metric-label">DATA SOURCES</span><span class="metric-icon">▤</span></div>
+            <strong id="import-count">0 of 5</strong><small id="file-status">No files loaded</small>
+          </article>
+          <article class="metric-card dashboard-metric">
+            <div class="metric-topline"><span class="metric-label">SOURCE RECORDS</span><span class="metric-icon">⌗</span></div>
+            <strong id="record-count">—</strong><small>Across selected worksheets</small>
+          </article>
+          <article class="metric-card dashboard-metric">
+            <div class="metric-topline"><span class="metric-label">LABOR DEMAND</span><span class="metric-icon">◷</span></div>
+            <strong>— hrs</strong><small>Available after calculations are built</small>
+          </article>
+          <article class="metric-card dashboard-metric">
+            <div class="metric-topline"><span class="metric-label">SLA HEALTH</span><span class="metric-icon">◎</span></div>
+            <strong>Pending</strong><small>Deadline analysis not yet active</small>
+          </article>
         </section>
-        <section class="content-grid">
-          <article class="panel">
-            <div class="panel-heading"><div><span class="section-kicker">YOUR WORKFLOW</span><h3>From workbook to workforce plan</h3><p>Each stage builds on the data before it.</p></div></div>
-            <div class="workflow-list">
-              <div><b>01</b><span><strong>Import operational data</strong><small>Load the five source workbooks.</small></span><em class="workflow-state">Available</em></div>
-              <div><b>02</b><span><strong>Validate and map fields</strong><small>Identify missing values and connect columns.</small></span><em>Next</em></div>
-              <div><b>03</b><span><strong>Calculate labor demand</strong><small>Translate volumes and UPHs into labor hours.</small></span><em>Planned</em></div>
-              <div><b>04</b><span><strong>Plan staffing with context</strong><small>Compare demand, shifts, and available capacity.</small></span><em>Planned</em></div>
+
+        <section class="dashboard-main-grid">
+          <article class="panel readiness-panel">
+            <div class="panel-heading">
+              <div><span class="section-kicker">DATA READINESS</span><h3>Source workbook status</h3><p>Track the five inputs that power the analysis.</p></div>
+              <span class="readiness-total" id="readiness-total">0 / 5</span>
+            </div>
+            <div class="source-status-list" id="source-status-list">
+              <div class="source-status-row"><span class="source-status-icon">01</span><span class="source-status-name"><strong>Sales Orders</strong><small>Order activity and unit volumes</small></span><em>Not loaded</em></div>
+              <div class="source-status-row"><span class="source-status-icon">02</span><span class="source-status-name"><strong>UPH Values</strong><small>Department productivity standards</small></span><em>Not loaded</em></div>
+              <div class="source-status-row"><span class="source-status-icon">03</span><span class="source-status-name"><strong>Shift Schedule</strong><small>Scheduled staffing capacity</small></span><em>Not loaded</em></div>
+              <div class="source-status-row"><span class="source-status-icon">04</span><span class="source-status-name"><strong>Forecasted Volume</strong><small>Expected future workload</small></span><em>Not loaded</em></div>
+              <div class="source-status-row"><span class="source-status-icon">05</span><span class="source-status-name"><strong>SLA Deadlines</strong><small>Timing rules and cutoff conditions</small></span><em>Not loaded</em></div>
+            </div>
+            <a class="panel-link" href="#imports" data-page-link="imports">Review imported workbooks <span>→</span></a>
+          </article>
+
+          <article class="panel analysis-panel">
+            <div class="panel-heading">
+              <div><span class="section-kicker">LABOR ANALYSIS</span><h3>Workload by department</h3><p>Labor hours will populate after the calculation engine is connected.</p></div>
+              <span class="panel-icon">▥</span>
+            </div>
+            <div class="analysis-empty">
+              <div class="empty-chart-art">
+                <span style="height:28%"></span><span style="height:48%"></span><span style="height:38%"></span><span style="height:72%"></span><span style="height:56%"></span><span style="height:88%"></span>
+              </div>
+              <strong>Department breakdown coming next</strong>
+              <p>Picking, packing, receiving, returns, and inventory hours will appear here — calculated from your actual volumes and UPH standards.</p>
             </div>
           </article>
-          <article class="panel">
-            <div class="panel-heading"><div><span class="section-kicker">DESIGN PRINCIPLE</span><h3>Your data stays yours</h3><p>The application and the uploaded operational data are separate.</p></div><span class="file-icon">⌑</span></div>
-            <div class="privacy-card"><strong>Local-first data handling</strong><p>Workbook previews are processed in your browser. Files are not sent to a backend or committed to this public code repository.</p></div>
+        </section>
+
+        <section class="dashboard-bottom-grid">
+          <article class="panel planning-panel">
+            <div class="panel-heading"><div><span class="section-kicker">PLANNING STATUS</span><h3>From data to decisions</h3><p>A clear view of what is ready and what comes next.</p></div></div>
+            <div class="planning-steps">
+              <div class="planning-step is-ready"><span>1</span><div><strong>Import source workbooks</strong><small>Upload and retain operational inputs.</small></div><em>Available</em></div>
+              <div class="planning-step"><span>2</span><div><strong>Validate source data</strong><small>Confirm headers, mappings, and required fields.</small></div><em>Next</em></div>
+              <div class="planning-step"><span>3</span><div><strong>Calculate labor requirements</strong><small>Convert workload into department-level hours.</small></div><em>In development</em></div>
+              <div class="planning-step"><span>4</span><div><strong>Analyze SLAs and timing</strong><small>Recommend when work should be completed.</small></div><em>Planned</em></div>
+            </div>
+          </article>
+          <article class="panel workspace-panel">
+            <div class="workspace-card">
+              <span class="workspace-shield">⌑</span>
+              <span class="section-kicker">LOCAL-FIRST WORKSPACE</span>
+              <h3>Your workbooks stay in this browser</h3>
+              <p>Imported files are stored locally in this browser. They are not uploaded to a backend or committed to the public code repository.</p>
+              <div class="workspace-footnote"><span class="status-dot"></span> Browser storage active</div>
+            </div>
           </article>
         </section>
       </section>
