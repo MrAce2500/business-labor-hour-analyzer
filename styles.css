@@ -184,3 +184,10 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .schedule-stat small{font-size:8px;letter-spacing:.7px;color:var(--muted);font-weight:700}
 .schedule-stat strong{font:800 20px Manrope;margin-top:7px}
 @media(max-width:650px){.schedule-summary{grid-template-columns:1fr}.staff-date-controls{align-items:flex-start;flex-direction:column}}
+
+
+/* Staff import controls */
+.staff-import-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.staff-import-actions .dashboard-action{border:0;cursor:pointer;font-family:'DM Sans',sans-serif}
+.staff-import-actions .dashboard-action:disabled{opacity:.45;cursor:not-allowed}
+.staff-import-status{font-size:10px;color:var(--muted);line-height:1.5}
