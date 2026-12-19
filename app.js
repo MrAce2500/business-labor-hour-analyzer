@@ -221,6 +221,7 @@ function calculateActualLabor() {
 
   const departments = new Map();
   let activeOrders = 0;
+  let unsupportedChannelUnits = 0;
   const addWork = (department, client, units) => {
     if (!units || units <= 0) return;
     if (!departments.has(department)) departments.set(department, {
@@ -245,7 +246,10 @@ function calculateActualLabor() {
     const picked = numberValue(valueFrom(row, "Picked Units"));
     const packed = numberValue(valueFrom(row, "Packed Units"));
     if (picked > 0 || packed > 0) activeOrders += 1;
-    if (!channel) return;
+    if (!channel) {
+      unsupportedChannelUnits += picked + packed;
+      return;
+    }
     addWork(`Picking ${channel}`, client, picked);
     addWork(`Packing ${channel}`, client, packed);
   });
@@ -255,7 +259,7 @@ function calculateActualLabor() {
   const unmatchedUnits = items.reduce((sum, item) => sum + item.unmatchedUnits, 0);
   const totalUnits = items.reduce((sum, item) => sum + item.units, 0);
   return {
-    ready: true, items, totalHours, unmatchedUnits, totalUnits, activeOrders,
+    ready: true, items, totalHours, unmatchedUnits, totalUnits, activeOrders, unsupportedChannelUnits,
     salesCount: salesRows.length,
     uphCount: uphRows.length
   };
@@ -281,7 +285,7 @@ function updateLaborAnalysis() {
 
   const note = document.getElementById("analysis-calculation-note");
   note.textContent = calculation.items.length
-    ? `Calculated from ${calculation.salesCount.toLocaleString()} sales-order rows and ${calculation.uphCount.toLocaleString()} UPH rows. Picking uses Picked Units; packing uses Packed Units. Each client's units are divided by that client's department UPH Goal, then labor hours are summed.`
+    ? `First-pass actual calculation: ${calculation.salesCount.toLocaleString()} sales-order rows and ${calculation.uphCount.toLocaleString()} UPH rows. Picking uses Picked Units; packing uses Packed Units. Each client's units are divided by that client's department UPH Goal, then labor hours are summed. ${calculation.unsupportedChannelUnits.toLocaleString()} units are in unrecognized channels; inventory, receiving, and returns are not included in this first pass.`
     : "No recognized Retail, Web, or Wholesale picking/packing volume was found. Check the Sales Orders Channel values.";
 
   const body = document.querySelector("#actual-labor-table tbody");
