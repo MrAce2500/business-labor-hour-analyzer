@@ -125,3 +125,11 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 @media(max-width:850px){.dashboard-main-grid,.dashboard-bottom-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.dashboard-hero{align-items:flex-start;flex-direction:column}.dashboard-hero h2{font-size:23px}.dashboard-action{align-self:flex-start}.dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-main-grid .panel,.dashboard-bottom-grid .panel{padding:16px}}
 @media(max-width:430px){.dashboard-metric{padding:12px}.dashboard-metric strong{font-size:18px}.planning-step{align-items:flex-start}.planning-step em{font-size:8px}}
+
+/* Put the primary labor analysis front and center. */
+.dashboard-analysis-top{margin:0 0 15px}
+.dashboard-analysis-top .analysis-panel{width:100%;padding:22px 24px}
+.dashboard-analysis-top .analysis-empty{min-height:185px}
+.dashboard-readiness-grid{display:grid;grid-template-columns:minmax(0,1fr);margin-bottom:15px}
+.dashboard-readiness-grid .readiness-panel{width:100%}
+@media(max-width:760px){.dashboard-analysis-top .analysis-panel{padding:16px}.dashboard-analysis-top .analysis-empty{min-height:165px}}
