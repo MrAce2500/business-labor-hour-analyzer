@@ -141,7 +141,7 @@ function showPage(pageName) {
     page.classList.toggle("active-page", active);
   });
   links.forEach(link => link.classList.toggle("active", link.dataset.pageLink === target));
-  document.getElementById("page-title").textContent = target === "imports" ? "Imports" : "Dashboard";
+  document.getElementById("page-title").textContent = target === "imports" ? "Imports" : target === "general" ? "General" : "Dashboard";
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
