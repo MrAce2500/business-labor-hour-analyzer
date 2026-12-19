@@ -145,6 +145,8 @@ function showPage(pageName) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+document.getElementById("analysis-date")?.addEventListener("change", updateDailyDashboard);
+
 document.addEventListener("click", event => {
   const link = event.target.closest("[data-page-link]");
   if (!link) return;
@@ -153,9 +155,9 @@ document.addEventListener("click", event => {
   history.pushState(null, "", `#${pageName}`);
   showPage(pageName);
 });
-window.addEventListener("popstate", () => showPage(location.hash.slice(1) || "overview"));
-window.addEventListener("hashchange", () => showPage(location.hash.slice(1) || "overview"));
-showPage(location.hash.slice(1) || "overview");
+window.addEventListener("popstate", () => showPage(location.hash.slice(1) || "dashboard"));
+window.addEventListener("hashchange", () => showPage(location.hash.slice(1) || "dashboard"));
+showPage(location.hash.slice(1) || "dashboard");
 
 function normalizeHeader(value) {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -246,8 +248,27 @@ function channelCategory(value) {
   return null;
 }
 
-function calculateActualLabor() {
-  const salesRows = allWorkbookRowsAsObjects("salesOrders");
+function dateKey(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,"0")}-${String(value.getDate()).padStart(2,"0")}`;
+  }
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  const iso = text.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/);
+  if (iso) return `${iso[1]}-${String(iso[2]).padStart(2,"0")}-${String(iso[3]).padStart(2,"0")}`;
+  const us = text.match(/^(\\d{1,2})[-/](\\d{1,2})[-/](\\d{2,4})/);
+  if (us) {
+    let year = us[3];
+    if (year.length === 2) year = Number(year) >= 70 ? `19${year}` : `20${year}`;
+    return `${year}-${String(us[1]).padStart(2,"0")}-${String(us[2]).padStart(2,"0")}`;
+  }
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? "" : `${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,"0")}-${String(parsed.getDate()).padStart(2,"0")}`;
+}
+
+function calculateActualLabor(workDate = null) {
+  let salesRows = allWorkbookRowsAsObjects("salesOrders");
+  if (workDate) salesRows = salesRows.filter(row => dateKey(valueFrom(row, "Start Date")) === workDate);
   const uphRows = allWorkbookRowsAsObjects("uphValues");
   if (!salesRows.length || !uphRows.length) {
     return { ready: false, reason: "Import Sales Orders and UPH Values to calculate actual labor." };
@@ -386,6 +407,49 @@ function updateLaborAnalysis() {
   });
 }
 
+function updateDailyDashboard() {
+  const dateInput = document.getElementById("analysis-date");
+  const empty = document.getElementById("daily-analysis-empty");
+  const results = document.getElementById("daily-analysis-results");
+  if (!dateInput || !empty || !results) return;
+  const selectedDate = dateInput.value;
+  const dateLabel = selectedDate ? new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday:"long", year:"numeric", month:"long", day:"numeric" }) : "No date selected";
+  document.getElementById("daily-analysis-subtitle").textContent = `Work date: ${dateLabel} · Filtered by Sales Orders Start Date.`;
+  const calculation = selectedDate ? calculateActualLabor(selectedDate) : { ready:false, reason:"Choose a work date to evaluate." };
+  if (!calculation.ready) {
+    empty.hidden = false;
+    results.hidden = true;
+    empty.querySelector("p").textContent = calculation.reason;
+    empty.querySelector("strong").textContent = selectedDate ? "No matching daily data" : "Choose a work date";
+    return;
+  }
+  empty.hidden = true;
+  results.hidden = false;
+  document.getElementById("daily-total-hours").textContent = calculation.totalHours.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById("daily-order-count").textContent = calculation.activeOrders.toLocaleString();
+  document.getElementById("daily-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById("daily-calculation-note").textContent =
+    `${calculation.salesCount.toLocaleString()} orders have a Start Date of ${dateLabel}. Pick and Pack use their separate unit volumes, client UPH rates, and SLA fields. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside mapped labor calculations.`;
+  const body = document.querySelector("#daily-labor-table tbody");
+  body.replaceChildren();
+  if (!calculation.items.length) {
+    const row = body.insertRow(); const cell = row.insertCell();
+    cell.colSpan=5; cell.className="empty-state";
+    cell.textContent="No supported labor volume found for this date.";
+    return;
+  }
+  calculation.items.forEach(item => {
+    const row=body.insertRow();
+    [item.department,
+     item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
+     item.hours>0?(item.matchedUnits/item.hours).toLocaleString(undefined,{maximumFractionDigits:1}):"—",
+     item.hours.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),
+     item.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2})
+    ].forEach(value=>{const cell=row.insertCell();cell.textContent=value;});
+    if(item.unmatchedUnits>0) row.classList.add("has-unmatched");
+  });
+}
+
 function updateDashboard() {
   const loaded = Object.keys(importedWorkbooks).length;
   const totalRecords = Object.values(importedWorkbooks).reduce((sum, item) => sum + item.recordCount, 0);
@@ -423,6 +487,7 @@ function updateDashboard() {
     });
   }
   updateLaborAnalysis();
+  updateDailyDashboard();
 }
 
 function setImportMessage(card, message, isError = false) {
