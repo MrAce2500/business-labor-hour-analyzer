@@ -20,12 +20,7 @@ const importDefinitions = {
     required: ["Date", "Client ID", "Channel", "Volume (Units)"],
     preferredSheet: null
   },
-  slaDeadlines: {
-    title: "SLA Deadlines",
-    required: ["Department", "SLA Days"],
-    preferredSheet: null
-  }
-};
+ };
 
 const importedWorkbooks = {};
 let activePreview = null;
@@ -37,6 +32,8 @@ const STORE_NAME = "workbooks";
 async function restoreSavedImports() {
   try {
     const saved = await readSavedWorkbooks();
+    // SLA dates come directly from each Sales Orders row; retire the old standalone import.
+    if (saved.slaDeadlines) await deleteSavedWorkbook("slaDeadlines");
     for (const [importKey, entry] of Object.entries(saved)) {
       if (!importDefinitions[importKey] || !entry?.buffer) continue;
       const parsed = XLSX.read(entry.buffer, { type: "array", cellDates: true });
@@ -179,6 +176,29 @@ function rowsAsObjects(rows) {
     .map(row => Object.fromEntries(headers.map((header, index) => [normalizeHeader(header), row[index] ?? ""])));
 }
 
+// Analysis reads every worksheet. The selector controls only the preview.
+// Duplicate order IDs and duplicate client/department UPH entries are counted once.
+function allWorkbookRowsAsObjects(importKey) {
+  const workbook = importedWorkbooks[importKey];
+  if (!workbook) return [];
+  const combined = [];
+  const seen = new Set();
+  for (const sheetName of workbook.sheetNames) {
+    const rows = rowsAsObjects(workbook.sheets[sheetName] || []);
+    for (const row of rows) {
+      const identity = importKey === "salesOrders"
+        ? String(valueFrom(row, "Order ID")).trim()
+        : importKey === "uphValues"
+          ? `${String(valueFrom(row, "Client ID")).trim().toLowerCase()}|${String(valueFrom(row, "Department")).trim().toLowerCase()}`
+          : "";
+      if (identity && seen.has(identity)) continue;
+      if (identity) seen.add(identity);
+      combined.push(row);
+    }
+  }
+  return combined;
+}
+
 function valueFrom(row, ...names) {
   for (const name of names) {
     const key = normalizeHeader(name);
@@ -203,8 +223,8 @@ function channelCategory(value) {
 }
 
 function calculateActualLabor() {
-  const salesRows = rowsAsObjects(selectedRows("salesOrders"));
-  const uphRows = rowsAsObjects(selectedRows("uphValues"));
+  const salesRows = allWorkbookRowsAsObjects("salesOrders");
+  const uphRows = allWorkbookRowsAsObjects("uphValues");
   if (!salesRows.length || !uphRows.length) {
     return { ready: false, reason: "Import Sales Orders and UPH Values to calculate actual labor." };
   }
@@ -226,11 +246,19 @@ function calculateActualLabor() {
     if (!units || units <= 0) return;
     if (!departments.has(department)) departments.set(department, {
       department, units: 0, matchedUnits: 0, unmatchedUnits: 0,
-      hours: 0, clientsMissingRate: new Set()
+      hours: 0, clientsMissingRate: new Set(), orderWork: []
     });
     const item = departments.get(department);
     item.units += units;
     const rate = uphByClientDepartment.get(`${String(client).trim().toLowerCase()}|${department.toLowerCase()}`);
+    item.orderWork.push({
+      orderId: String(valueFrom(order, "Order ID")).trim(),
+      clientId: String(client || "").trim(),
+      units,
+      slaDeadline: valueFrom(order, slaField) || null,
+      uph: rate || null,
+      laborHours: rate > 0 ? units / rate : null
+    });
     if (rate && rate > 0) {
       item.matchedUnits += units;
       item.hours += units / rate;
@@ -250,8 +278,8 @@ function calculateActualLabor() {
       unsupportedChannelUnits += picked + packed;
       return;
     }
-    addWork(`Picking ${channel}`, client, picked);
-    addWork(`Packing ${channel}`, client, packed);
+    addWork(`Picking ${channel}`, client, picked, row, "SLA Pick");
+    addWork(`Packing ${channel}`, client, packed, row, "SLA Pack");
   });
 
   const items = [...departments.values()].sort((a, b) => a.department.localeCompare(b.department));
@@ -261,7 +289,12 @@ function calculateActualLabor() {
   return {
     ready: true, items, totalHours, unmatchedUnits, totalUnits, activeOrders, unsupportedChannelUnits,
     salesCount: salesRows.length,
-    uphCount: uphRows.length
+    uphCount: uphRows.length,
+    // Order-level records preserve separate Pick and Pack SLA timestamps alongside hours.
+    orderLaborDetails: items.flatMap(item => item.orderWork.map(work => ({
+      department: item.department,
+      ...work
+    })))
   };
 }
 
@@ -285,7 +318,7 @@ function updateLaborAnalysis() {
 
   const note = document.getElementById("analysis-calculation-note");
   note.textContent = calculation.items.length
-    ? `First-pass actual calculation: ${calculation.salesCount.toLocaleString()} sales-order rows and ${calculation.uphCount.toLocaleString()} UPH rows. Picking uses Picked Units; packing uses Packed Units. Each client's units are divided by that client's department UPH Goal, then labor hours are summed. ${calculation.unsupportedChannelUnits.toLocaleString()} units are in unrecognized channels; inventory, receiving, and returns are not included in this first pass.`
+    ? `Actual calculation reads all ${calculation.salesCount.toLocaleString()} unique Sales Orders and ${calculation.uphCount.toLocaleString()} unique client/department UPH entries across their worksheets. Picking uses Picked Units and SLA Pick; packing uses Packed Units and SLA Pack. Each order's deadline is retained with its department labor hours. ${calculation.unsupportedChannelUnits.toLocaleString()} units are in channels not yet mapped to a department.`
     : "No recognized Retail, Web, or Wholesale picking/packing volume was found. Check the Sales Orders Channel values.";
 
   const body = document.querySelector("#actual-labor-table tbody");
