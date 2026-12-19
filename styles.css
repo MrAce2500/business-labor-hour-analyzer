@@ -19,3 +19,33 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 @media(max-width:1050px){.app-shell{grid-template-columns:215px 1fr}.main-content{padding:28px 25px}.metric-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:760px){.app-shell{display:block}.sidebar{position:relative;height:auto;min-height:0;padding:15px}.brand{padding:0 5px 14px}.workspace-label,.sidebar-bottom{display:none}nav{display:flex;overflow:auto;padding-bottom:2px}.nav-link{white-space:nowrap;padding:9px}.main-content{padding:21px 15px}.topbar{align-items:flex-start}.private-tag{display:none}.welcome-row{align-items:flex-start;flex-direction:column;padding:8px 0 20px}.content-grid{grid-template-columns:1fr}.panel{padding:16px}.page{padding-top:20px}.prompt-list{grid-template-columns:1fr}footer{gap:9px;flex-direction:column}}
 @media(max-width:430px){.metric-grid{gap:8px}.metric-card{padding:12px;min-height:100px}.metric-card strong{font-size:15px}.feature-grid{grid-template-columns:1fr}.preview-heading{gap:10px}.preview-count{font-size:9px}}
+
+
+/* Four dedicated source-workbook import panels */
+.import-card{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:20px;min-width:0}
+.import-card-primary{margin-bottom:16px;padding:23px}
+.import-card-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:15px}
+.import-index{font-size:9px;font-weight:700;letter-spacing:1.35px;color:var(--orange)}
+.import-card-heading h3{font:700 17px Manrope;margin:6px 0 4px}
+.import-card-heading p{font-size:11px;color:var(--muted);margin:0;line-height:1.5}
+.import-card-primary .import-card-heading h3{font-size:19px}
+.import-card-primary .import-drop-zone{min-height:174px}
+.import-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.import-card-grid .import-card{padding:17px}
+.import-card-grid .import-card-heading{min-height:72px}
+.import-card-grid .import-card-heading h3{font-size:15px}
+.import-card-grid .import-card-heading p{font-size:10px}
+.import-card-grid .drop-zone{min-height:145px;padding:12px}
+.import-card-grid .drop-zone small{max-width:100%;line-height:1.4}
+.import-result{margin-top:13px;border-top:1px solid #eee9e1;padding-top:12px}
+.import-result-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.import-status{font-size:10px;color:var(--green)}
+.import-status.is-error{color:#b34e32}
+.import-filename{font-size:9px;color:var(--muted);overflow-wrap:anywhere;line-height:1.4}
+.import-result-meta{display:flex;align-items:end;justify-content:space-between;gap:10px;margin-top:11px}
+.import-result-meta label{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;font-size:8px;letter-spacing:1px;color:#8b8478;font-weight:700}
+.import-result-meta select{font-size:10px;padding:7px;max-width:100%}
+.import-records{font-size:9px;color:var(--muted);white-space:nowrap;padding-bottom:7px}
+.import-preview-panel{margin-bottom:16px}
+@media(max-width:1100px){.import-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.import-card-grid{grid-template-columns:1fr}.import-card-grid .import-card-heading{min-height:0}.import-card{padding:16px}.import-card-primary{padding:17px}}
