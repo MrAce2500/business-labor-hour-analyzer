@@ -165,10 +165,39 @@ function inspectSheet(rows, requiredHeaders) {
 function updateDashboard() {
   const loaded = Object.keys(importedWorkbooks).length;
   const totalRecords = Object.values(importedWorkbooks).reduce((sum, item) => sum + item.recordCount, 0);
-  document.getElementById("import-count").textContent = `${loaded} of 5`;
-  document.getElementById("file-status").textContent = loaded === 5 ? "All sources loaded" : loaded ? "Sources in progress" : "No files loaded";
-  document.getElementById("file-detail").textContent = loaded ? Object.values(importedWorkbooks).map(item => item.fileName).join(" · ") : "Import your source workbooks to begin";
-  document.getElementById("record-count").textContent = loaded ? totalRecords.toLocaleString() : "—";
+  const count = document.getElementById("import-count");
+  const status = document.getElementById("file-status");
+  const records = document.getElementById("record-count");
+  if (count) count.textContent = `${loaded} of 5`;
+  if (status) status.textContent = loaded === 5 ? "All sources loaded" : loaded ? "Sources in progress" : "No files loaded";
+  if (records) records.textContent = loaded ? totalRecords.toLocaleString() : "—";
+
+  const readiness = document.getElementById("readiness-total");
+  if (readiness) readiness.textContent = `${loaded} / 5`;
+  const list = document.getElementById("source-status-list");
+  if (list) {
+    list.replaceChildren();
+    Object.entries(importDefinitions).forEach(([key, definition], index) => {
+      const workbook = importedWorkbooks[key];
+      const row = document.createElement("div");
+      row.className = "source-status-row";
+      const number = document.createElement("span");
+      number.className = "source-status-icon";
+      number.textContent = String(index + 1).padStart(2, "0");
+      const name = document.createElement("span");
+      name.className = "source-status-name";
+      const strong = document.createElement("strong");
+      strong.textContent = definition.title;
+      const small = document.createElement("small");
+      small.textContent = workbook ? `${workbook.recordCount.toLocaleString()} records · ${workbook.fileName}` : "Awaiting workbook";
+      name.append(strong, small);
+      const state = document.createElement("em");
+      state.textContent = workbook ? "Loaded" : "Not loaded";
+      if (workbook) state.className = "is-loaded";
+      row.append(number, name, state);
+      list.appendChild(row);
+    });
+  }
 }
 
 function setImportMessage(card, message, isError = false) {
