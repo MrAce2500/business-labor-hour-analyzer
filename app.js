@@ -145,6 +145,11 @@ function showPage(pageName) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+const dailyDateInput = document.getElementById("analysis-date");
+if (dailyDateInput && !dailyDateInput.value) {
+  const now = new Date();
+  dailyDateInput.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+}
 document.getElementById("analysis-date")?.addEventListener("change", updateDailyDashboard);
 
 document.addEventListener("click", event => {
