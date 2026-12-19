@@ -1,34 +1,42 @@
-const fileInput = document.getElementById("file-input");
-const dropZone = document.getElementById("drop-zone");
-const sheetSelect = document.getElementById("sheet-select");
-const importMessage = document.getElementById("import-message");
-let workbookData = null;
+// Local-first workbook imports. Each source is kept separate in browser memory.
+const importDefinitions = {
+  salesOrders: {
+    title: "Sales Orders",
+    required: ["Order ID", "Client ID", "Channel", "Create Date", "Start Date", "Shipped Date", "Cancel Date", "SLA Pick", "SLA Pack", "Picked Units", "Packed Units", "Total Units", "Status"],
+    preferredSheet: null
+  },
+  uphValues: {
+    title: "UPH Values",
+    required: ["Department", "Client ID", "UPH Goal", "Stretch Goal", "Tier"],
+    preferredSheet: "All Departments (Flat)"
+  },
+  shiftSchedule: {
+    title: "Shift Schedule",
+    required: ["Department", "Shift", "Headcount"],
+    preferredSheet: "Staffing List"
+  },
+  forecastVolume: {
+    title: "Forecasted Volume",
+    required: ["Date", "Client ID", "Channel", "Volume (Units)"],
+    preferredSheet: null
+  }
+};
 
-// Simple client-side page navigation. The URL hash makes sections linkable.
+const importedWorkbooks = {};
+let activePreview = null;
+
 function showPage(pageName) {
   const pages = document.querySelectorAll("[data-page]");
   const links = document.querySelectorAll("[data-page-link]");
   const knownPages = [...pages].map(page => page.dataset.page);
   const target = knownPages.includes(pageName) ? pageName : "overview";
-
   pages.forEach(page => {
     const active = page.dataset.page === target;
     page.hidden = !active;
     page.classList.toggle("active-page", active);
   });
   links.forEach(link => link.classList.toggle("active", link.dataset.pageLink === target));
-
-  const titles = {
-    overview: "Dashboard",
-    data: "Data Center",
-    validation: "Data Validation",
-    analysis: "Labor Analysis",
-    staffing: "Staffing Planner",
-    ai: "AI Intelligence",
-    forecast: "Forecasting",
-    reports: "Reports"
-  };
-  document.getElementById("page-title").textContent = titles[target];
+  document.getElementById("page-title").textContent = target === "imports" ? "Imports" : "Dashboard";
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -40,32 +48,52 @@ document.addEventListener("click", event => {
   history.pushState(null, "", `#${pageName}`);
   showPage(pageName);
 });
-
 window.addEventListener("popstate", () => showPage(location.hash.slice(1) || "overview"));
 window.addEventListener("hashchange", () => showPage(location.hash.slice(1) || "overview"));
 showPage(location.hash.slice(1) || "overview");
 
-function setMessage(message, isError = false) {
-  if (!importMessage) return;
-  importMessage.textContent = message;
-  importMessage.style.color = isError ? "#b34e32" : "";
+function normalizeHeader(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function showSheet(sheetName) {
-  if (!workbookData || !workbookData.sheets[sheetName]) return;
-  const rows = workbookData.sheets[sheetName];
-  const headers = rows.length ? rows[0].map((value, index) => String(value ?? "").trim() || `Column ${index + 1}`) : [];
-  const bodyRows = rows.slice(1).filter(row => row.some(cell => cell !== null && cell !== ""));
-  document.getElementById("row-count").textContent = bodyRows.length.toLocaleString();
-  document.getElementById("column-count").textContent = headers.length.toLocaleString();
-  document.getElementById("data-row-count").textContent = bodyRows.length.toLocaleString();
-  document.getElementById("data-column-count").textContent = headers.length.toLocaleString();
-  document.getElementById("preview-count").textContent = `${bodyRows.length.toLocaleString()} records`;
-  document.getElementById("preview-caption").textContent = `Showing a sample from “${sheetName}”.`;
-  document.getElementById("mapping-status").textContent = headers.length ? "Ready to map" : "No headers";
+function getSheetRows(workbook, sheetName) {
+  return workbook.sheets[sheetName] || [];
+}
 
-  const table = document.getElementById("preview-table");
+function inspectSheet(rows, requiredHeaders) {
+  const headers = rows.length ? rows[0].map(value => String(value ?? "").trim()) : [];
+  const normalized = headers.map(normalizeHeader);
+  const missing = requiredHeaders.filter(header => !normalized.includes(normalizeHeader(header)));
+  const records = rows.slice(1).filter(row => row.some(value => value !== null && value !== ""));
+  return { headers, missing, records };
+}
+
+function updateDashboard() {
+  const loaded = Object.keys(importedWorkbooks).length;
+  const totalRecords = Object.values(importedWorkbooks).reduce((sum, item) => sum + item.recordCount, 0);
+  document.getElementById("import-count").textContent = `${loaded} of 4`;
+  document.getElementById("file-status").textContent = loaded === 4 ? "All sources loaded" : loaded ? "Sources in progress" : "No files loaded";
+  document.getElementById("file-detail").textContent = loaded ? Object.values(importedWorkbooks).map(item => item.fileName).join(" · ") : "Import your source workbooks to begin";
+  document.getElementById("record-count").textContent = loaded ? totalRecords.toLocaleString() : "—";
+}
+
+function setImportMessage(card, message, isError = false) {
+  const status = card.querySelector(".import-status");
+  status.textContent = message;
+  status.classList.toggle("is-error", isError);
+}
+
+function renderPreview(importKey, sheetName) {
+  const workbook = importedWorkbooks[importKey];
+  if (!workbook) return;
+  const rows = getSheetRows(workbook, sheetName);
+  const { headers, records } = inspectSheet(rows, importDefinitions[importKey].required);
+  const table = document.getElementById("import-preview-table");
+  document.getElementById("import-preview-title").textContent = `${importDefinitions[importKey].title} · ${sheetName}`;
+  document.getElementById("import-preview-caption").textContent = `Showing up to 10 sample rows from ${workbook.fileName}.`;
+  document.getElementById("import-preview-count").textContent = `${records.length.toLocaleString()} records`;
   table.replaceChildren();
+
   if (!headers.length) {
     const row = table.insertRow();
     const cell = row.insertCell();
@@ -78,77 +106,120 @@ function showSheet(sheetName) {
   const headerRow = thead.insertRow();
   headers.forEach(header => {
     const th = document.createElement("th");
-    th.textContent = header;
+    th.textContent = header || "(blank header)";
     headerRow.appendChild(th);
   });
-
   const tbody = table.createTBody();
-  bodyRows.slice(0, 10).forEach(dataRow => {
+  records.slice(0, 10).forEach(record => {
     const tr = tbody.insertRow();
     headers.forEach((_, index) => {
       const td = tr.insertCell();
-      td.textContent = String(dataRow[index] ?? "");
+      td.textContent = String(record[index] ?? "");
     });
   });
-  if (!bodyRows.length) {
+  if (!records.length) {
     const row = tbody.insertRow();
     const cell = row.insertCell();
     cell.colSpan = headers.length;
     cell.className = "empty-state";
-    cell.textContent = "No data rows found beneath the first row.";
+    cell.textContent = "No data rows found beneath the header row.";
   }
 }
 
-async function loadFile(file) {
+function chooseSheet(importKey, requestedSheet) {
+  const workbook = importedWorkbooks[importKey];
+  const definition = importDefinitions[importKey];
+  if (!workbook) return;
+  const preferred = definition.preferredSheet;
+  if (requestedSheet && workbook.sheets[requestedSheet]) return requestedSheet;
+  if (preferred && workbook.sheets[preferred]) return preferred;
+
+  // Prefer a worksheet whose first row contains the expected headers.
+  const matching = workbook.sheetNames.find(name => inspectSheet(workbook.sheets[name], definition.required).missing.length === 0);
+  return matching || workbook.sheetNames[0];
+}
+
+async function loadImportFile(importKey, file) {
   if (!file) return;
+  const card = document.querySelector(`[data-import="${importKey}"]`);
   const extension = file.name.split(".").pop().toLowerCase();
   if (!["xlsx", "xls", "csv"].includes(extension)) {
-    setMessage("Please choose an Excel workbook (.xlsx or .xls) or a CSV file.", true);
+    setImportMessage(card, "Unsupported file type. Choose .xlsx, .xls, or .csv.", true);
     return;
   }
   if (typeof XLSX === "undefined") {
-    setMessage("The spreadsheet reader did not load. Check your internet connection and refresh the page.", true);
+    setImportMessage(card, "Spreadsheet reader unavailable. Check your connection and refresh.", true);
     return;
   }
 
   try {
-    setMessage("Reading workbook locally…");
+    setImportMessage(card, "Reading workbook…");
     const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
+    const parsed = XLSX.read(buffer, { type: "array", cellDates: true });
     const sheets = {};
-    workbook.SheetNames.forEach(name => {
-      sheets[name] = XLSX.utils.sheet_to_json(workbook.Sheets[name], {
+    parsed.SheetNames.forEach(name => {
+      sheets[name] = XLSX.utils.sheet_to_json(parsed.Sheets[name], {
         header: 1,
         defval: "",
         raw: false
       });
     });
-    workbookData = { name: file.name, sheets };
+    const workbook = { fileName: file.name, sheetNames: parsed.SheetNames, sheets };
+    importedWorkbooks[importKey] = workbook;
 
-    document.getElementById("file-status").textContent = "Workbook loaded";
-    document.getElementById("file-detail").textContent = file.name;
-    document.getElementById("sheet-count").textContent = workbook.SheetNames.length;
-
-    sheetSelect.replaceChildren();
-    workbook.SheetNames.forEach(name => {
+    const selector = card.querySelector(".import-sheet-select");
+    selector.replaceChildren();
+    parsed.SheetNames.forEach(name => {
       const option = document.createElement("option");
       option.value = name;
       option.textContent = name;
-      sheetSelect.appendChild(option);
+      selector.appendChild(option);
     });
-    sheetSelect.disabled = false;
-    showSheet(workbook.SheetNames[0]);
-    setMessage(`Successfully read “${file.name}”. Choose a worksheet to preview its data.`);
+    selector.disabled = parsed.SheetNames.length === 0;
+
+    const selectedSheet = chooseSheet(importKey);
+    if (selectedSheet) selector.value = selectedSheet;
+    const { missing, records } = inspectSheet(sheets[selectedSheet] || [], importDefinitions[importKey].required);
+    const fileName = card.querySelector(".import-filename");
+    fileName.textContent = file.name;
+    card.querySelector(".import-records").textContent = `${records.length.toLocaleString()} records`;
+
+    if (missing.length) {
+      setImportMessage(card, `${parsed.SheetNames.length} worksheet(s) found · Check required columns`, true);
+      fileName.textContent = `Missing expected columns: ${missing.join(", ")}`;
+    } else {
+      setImportMessage(card, `Workbook read · ${parsed.SheetNames.length} worksheet(s) · Headers recognized`);
+    }
+    activePreview = { importKey, sheetName: selectedSheet };
+    if (selectedSheet) renderPreview(importKey, selectedSheet);
+    updateDashboard();
   } catch (error) {
     console.error(error);
-    setMessage("We couldn't read that file. Check that it is a valid Excel or CSV workbook.", true);
+    setImportMessage(card, "Could not read this file. Check that it is a valid workbook.", true);
   }
 }
 
-if (fileInput) fileInput.addEventListener("change", event => loadFile(event.target.files[0]));
-if (sheetSelect) sheetSelect.addEventListener("change", event => showSheet(event.target.value));
+document.querySelectorAll("[data-import]").forEach(card => {
+  const importKey = card.dataset.import;
+  const input = card.querySelector(".import-file-input");
+  const dropZone = card.querySelector(".import-drop-zone");
+  const selector = card.querySelector(".import-sheet-select");
 
-if (dropZone) {
+  input.addEventListener("change", event => loadImportFile(importKey, event.target.files[0]));
+  selector.addEventListener("change", () => {
+    const workbook = importedWorkbooks[importKey];
+    if (!workbook) return;
+    const { missing, records } = inspectSheet(workbook.sheets[selector.value] || [], importDefinitions[importKey].required);
+    card.querySelector(".import-records").textContent = `${records.length.toLocaleString()} records`;
+    if (missing.length) {
+      setImportMessage(card, "Worksheet selected · Check required columns", true);
+    } else {
+      setImportMessage(card, "Worksheet selected · Headers recognized");
+    }
+    activePreview = { importKey, sheetName: selector.value };
+    renderPreview(importKey, selector.value);
+  });
+
   ["dragenter", "dragover"].forEach(eventName => dropZone.addEventListener(eventName, event => {
     event.preventDefault();
     dropZone.classList.add("dragover");
@@ -157,5 +228,10 @@ if (dropZone) {
     event.preventDefault();
     dropZone.classList.remove("dragover");
   }));
-  dropZone.addEventListener("drop", event => loadFile(event.dataTransfer.files[0]));
-}
+  dropZone.addEventListener("drop", event => {
+    event.preventDefault();
+    loadImportFile(importKey, event.dataTransfer.files[0]);
+  });
+});
+
+updateDashboard();
