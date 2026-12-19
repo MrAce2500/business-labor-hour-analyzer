@@ -30,6 +30,95 @@ const importDefinitions = {
 const importedWorkbooks = {};
 let activePreview = null;
 
+const DB_NAME = "labor-intelligence-imports";
+const DB_VERSION = 1;
+const STORE_NAME = "workbooks";
+
+async function restoreSavedImports() {
+  try {
+    const saved = await readSavedWorkbooks();
+    for (const [importKey, entry] of Object.entries(saved)) {
+      if (!importDefinitions[importKey] || !entry?.buffer) continue;
+      const parsed = XLSX.read(entry.buffer, { type: "array", cellDates: true });
+      const sheets = {};
+      parsed.SheetNames.forEach(name => {
+        sheets[name] = XLSX.utils.sheet_to_json(parsed.Sheets[name], {
+          header: 1,
+          defval: "",
+          raw: false
+        });
+      });
+      const workbook = { fileName: entry.fileName || "Saved workbook", sheetNames: parsed.SheetNames, sheets, recordCount: 0 };
+      importedWorkbooks[importKey] = workbook;
+      const selectedSheet = chooseSheet(importKey);
+      workbook.recordCount = selectedSheet
+        ? inspectSheet(sheets[selectedSheet], importDefinitions[importKey].required).records.length
+        : 0;
+      renderImportCard(importKey, workbook, selectedSheet);
+    }
+    updateDashboard();
+  } catch (error) {
+    console.error("Could not restore saved imports:", error);
+    const firstCard = document.querySelector('[data-import="salesOrders"]');
+    if (firstCard) setImportMessage(firstCard, "Could not restore saved workbooks in this browser.", true);
+  }
+}
+
+function openImportDB() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) return reject(new Error("This browser does not support local workbook storage."));
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Could not open local workbook storage."));
+    request.onblocked = () => reject(new Error("Workbook storage is busy in another tab. Close other copies and retry."));
+  });
+}
+
+async function saveWorkbook(importKey, fileName, buffer) {
+  const db = await openImportDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).put({ fileName, buffer, savedAt: Date.now() }, importKey);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error("Could not save workbook.")); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error("Workbook save was cancelled.")); };
+  });
+}
+
+async function deleteSavedWorkbook(importKey) {
+  const db = await openImportDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).delete(importKey);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error("Could not remove workbook.")); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error("Workbook removal was cancelled.")); };
+  });
+}
+
+async function readSavedWorkbooks() {
+  const db = await openImportDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const values = {};
+    const request = tx.objectStore(STORE_NAME).openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) {
+        values[cursor.key] = cursor.value;
+        cursor.continue();
+      }
+    };
+    request.onerror = () => reject(request.error || new Error("Could not read saved workbooks."));
+    tx.oncomplete = () => { db.close(); resolve(values); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error("Could not read saved workbooks.")); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error("Workbook restore was cancelled.")); };
+  });
+}
+
 function showPage(pageName) {
   const pages = document.querySelectorAll("[data-page]");
   const links = document.querySelectorAll("[data-page-link]");
@@ -129,6 +218,26 @@ function renderPreview(importKey, sheetName) {
     cell.className = "empty-state";
     cell.textContent = "No data rows found beneath the header row.";
   }
+}
+
+
+function renderImportCard(importKey, workbook, selectedSheet) {
+  const card = document.querySelector(`[data-import="${importKey}"]`);
+  const selector = card.querySelector(".import-sheet-select");
+  const removeButton = card.querySelector(".remove-import");
+  const { missing, records } = inspectSheet(workbook.sheets[selectedSheet] || [], importDefinitions[importKey].required);
+  selector.replaceChildren(...workbook.sheetNames.map(name => new Option(name, name)));
+  selector.value = selectedSheet || "";
+  selector.disabled = workbook.sheetNames.length === 0;
+  card.querySelector(".import-filename").textContent = workbook.fileName;
+  card.querySelector(".import-records").textContent = `${records.length.toLocaleString()} records`;
+  setImportMessage(card, missing.length
+    ? `Workbook loaded · Missing columns: ${missing.join(", ")}`
+    : "Workbook loaded · Required headers recognized", missing.length > 0);
+  if (removeButton) removeButton.hidden = false;
+  activePreview = { importKey, sheetName: selectedSheet };
+  if (selectedSheet) renderPreview(importKey, selectedSheet);
+  updateDashboard();
 }
 
 function chooseSheet(importKey, requestedSheet) {
@@ -256,3 +365,4 @@ document.querySelectorAll("[data-import]").forEach(card => {
 });
 
 updateDashboard();
+restoreSavedImports();
