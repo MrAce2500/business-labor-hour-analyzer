@@ -352,7 +352,7 @@ function calculateActualLabor(workDate = null) {
   // Cycle Count is intentionally excluded because it is not order-driven.
   const dashboardDepartment = activity => {
     const name = String(activity || "").trim().toLowerCase();
-    if (name === "putaway receiving" || name === "putaway returns") return "Inventory / Stock";
+    if (name.startsWith("putaway")) return "Inventory / Stock";
     if (name.startsWith("packing ")) return "Packing";
     if (name.startsWith("picking ")) return "Picking";
     if (name === "receiving") return "Receiving";
