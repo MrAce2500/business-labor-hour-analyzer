@@ -133,3 +133,24 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .dashboard-readiness-grid{display:grid;grid-template-columns:minmax(0,1fr);margin-bottom:15px}
 .dashboard-readiness-grid .readiness-panel{width:100%}
 @media(max-width:760px){.dashboard-analysis-top .analysis-panel{padding:16px}.dashboard-analysis-top .analysis-empty{min-height:165px}}
+
+
+/* Actual labor calculation results */
+.analysis-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0 15px}
+.analysis-stat{background:#f7f2ea;border:1px solid #eee5d9;border-radius:9px;padding:15px 17px;min-width:0}
+.analysis-stat span{display:block;color:#8b8377;font-size:9px;font-weight:700;letter-spacing:1.1px}
+.analysis-stat strong{display:block;font:800 25px Manrope;letter-spacing:-.7px;margin:9px 0 3px;color:var(--ink)}
+.analysis-stat small{font-size:10px;color:var(--muted)}
+.analysis-calculation-note{font-size:10px;color:var(--muted);line-height:1.6;margin:0 0 13px}
+.analysis-table-wrap{width:100%;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.analysis-table{width:100%;border-collapse:collapse;min-width:650px}
+.analysis-table th{background:#f6f1e9;color:#777064;text-align:left;font-size:9px;letter-spacing:.7px;text-transform:uppercase;padding:12px 14px;white-space:nowrap}
+.analysis-table td{padding:12px 14px;border-top:1px solid #f0ece5;font-size:11px;white-space:nowrap}
+.analysis-table td:first-child{font-weight:700}
+.analysis-table td:nth-child(n+2){font-variant-numeric:tabular-nums}
+.analysis-table tr.has-unmatched td:last-child{color:var(--orange-dark);font-weight:700}
+.analysis-empty{min-height:150px}
+.analysis-empty>strong{font-size:13px}
+.analysis-empty p{max-width:520px}
+.analysis-results[hidden],.analysis-empty[hidden]{display:none}
+@media(max-width:650px){.analysis-summary-grid{grid-template-columns:1fr}.analysis-stat{padding:12px 14px}.analysis-stat strong{font-size:22px}}
