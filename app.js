@@ -391,6 +391,41 @@ function calculateActualLabor(workDate = null) {
   };
 }
 
+function renderDepartmentSummaryTable(tableSelector, calculation) {
+  const body = document.querySelector(`${tableSelector} tbody`);
+  if (!body) return;
+  body.replaceChildren();
+  const byDepartment = new Map(calculation.items.map(item => [item.department, item]));
+  const rows = [
+    { name: "Inventory / Stock", status: "Putaway volume mapping required" },
+    { name: "Packing", status: "Calculated" },
+    { name: "Picking", status: "Calculated" },
+    { name: "Receiving", status: "Calculated" },
+    { name: "Returns", status: "Calculated" },
+    { name: "Shipping", status: "Not calculated" },
+    { name: "VAS", status: "Not calculated" }
+  ];
+  rows.forEach(definition => {
+    const item = byDepartment.get(definition.name);
+    const row = body.insertRow();
+    const values = item
+      ? [definition.name,
+         item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
+         item.hours>0?(item.matchedUnits/item.hours).toLocaleString(undefined,{maximumFractionDigits:1}):"—",
+         item.hours.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),
+         item.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2}),
+         definition.status]
+      : [definition.name, "—", "—", "—", "—", definition.status];
+    values.forEach((value,index) => {
+      const cell=row.insertCell();
+      cell.textContent=value;
+      if(index===5 && definition.status!=="Calculated") cell.className="department-status-muted";
+    });
+    if(item?.unmatchedUnits>0) row.classList.add("has-unmatched");
+    if(!item) row.classList.add("department-not-calculated");
+  });
+}
+
 function updateLaborAnalysis() {
   const empty = document.getElementById("analysis-empty");
   const results = document.getElementById("analysis-results");
@@ -414,32 +449,7 @@ function updateLaborAnalysis() {
     ? `Actual calculation reads all ${calculation.salesCount.toLocaleString()} unique Sales Orders and ${calculation.uphCount.toLocaleString()} unique client/department UPH entries across their worksheets. Retail, Web, and Wholesale use Picked/Packed Units with separate SLA Pick/SLA Pack deadlines. Returns and Receiving use Total Units with their own UPH departments. Inventory / Stock is reserved for Putaway Receiving and Putaway Returns only; Cycle Count is excluded because it is not order-driven. Shipping and VAS are not calculated. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside the mapped labor calculations.`
     : "No supported order volume was found. Check the Sales Orders Channel values and UPH department names. Putaway volume must be mapped before Inventory / Stock can be calculated.";
 
-  const body = document.querySelector("#actual-labor-table tbody");
-  body.replaceChildren();
-  if (!calculation.items.length) {
-    const row = body.insertRow();
-    const cell = row.insertCell();
-    cell.colSpan = 5;
-    cell.className = "empty-state";
-    cell.textContent = "No supported actual volume found for the mapped order categories.";
-    return;
-  }
-
-  calculation.items.forEach(item => {
-    const row = body.insertRow();
-    const values = [
-      item.department,
-      item.units.toLocaleString(undefined, { maximumFractionDigits: 2 }),
-      item.hours > 0 ? (item.matchedUnits / item.hours).toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—",
-      item.hours.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      item.unmatchedUnits.toLocaleString(undefined, { maximumFractionDigits: 2 })
-    ];
-    values.forEach(value => {
-      const cell = row.insertCell();
-      cell.textContent = value;
-    });
-    if (item.unmatchedUnits > 0) row.classList.add("has-unmatched");
-  });
+  renderDepartmentSummaryTable("#actual-labor-table", calculation);
 }
 
 function updateDailyDashboard() {
@@ -465,24 +475,7 @@ function updateDailyDashboard() {
   document.getElementById("daily-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("daily-calculation-note").textContent =
     `${calculation.salesCount.toLocaleString()} orders have a Start Date of ${dateLabel}. Pick and Pack use their separate unit volumes, client UPH rates, and SLA fields. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside mapped labor calculations.`;
-  const body = document.querySelector("#daily-labor-table tbody");
-  body.replaceChildren();
-  if (!calculation.items.length) {
-    const row = body.insertRow(); const cell = row.insertCell();
-    cell.colSpan=5; cell.className="empty-state";
-    cell.textContent="No supported labor volume found for this date.";
-    return;
-  }
-  calculation.items.forEach(item => {
-    const row=body.insertRow();
-    [item.department,
-     item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
-     item.hours>0?(item.matchedUnits/item.hours).toLocaleString(undefined,{maximumFractionDigits:1}):"—",
-     item.hours.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),
-     item.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2})
-    ].forEach(value=>{const cell=row.insertCell();cell.textContent=value;});
-    if(item.unmatchedUnits>0) row.classList.add("has-unmatched");
-  });
+  renderDepartmentSummaryTable("#daily-labor-table", calculation);
 }
 
 function updateDashboard() {
