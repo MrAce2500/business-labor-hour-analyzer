@@ -229,7 +229,9 @@ document.querySelectorAll("[data-import]").forEach(card => {
     const workbook = importedWorkbooks[importKey];
     if (!workbook) return;
     const { missing, records } = inspectSheet(workbook.sheets[selector.value] || [], importDefinitions[importKey].required);
+    workbook.recordCount = records.length;
     card.querySelector(".import-records").textContent = `${records.length.toLocaleString()} records`;
+    updateDashboard();
     if (missing.length) {
       setImportMessage(card, "Worksheet selected · Check required columns", true);
     } else {
