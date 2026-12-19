@@ -1,4 +1,4 @@
-// Local-first workbook imports. Each source is kept separate in browser memory.
+// Local-first workbook imports. IndexedDB keeps source files between visits.
 const importDefinitions = {
   salesOrders: {
     title: "Sales Orders",
@@ -77,7 +77,7 @@ function updateDashboard() {
   const loaded = Object.keys(importedWorkbooks).length;
   const totalRecords = Object.values(importedWorkbooks).reduce((sum, item) => sum + item.recordCount, 0);
   document.getElementById("import-count").textContent = `${loaded} of 5`;
-  document.getElementById("file-status").textContent = loaded === 4 ? "All sources loaded" : loaded ? "Sources in progress" : "No files loaded";
+  document.getElementById("file-status").textContent = loaded === 5 ? "All sources loaded" : loaded ? "Sources in progress" : "No files loaded";
   document.getElementById("file-detail").textContent = loaded ? Object.values(importedWorkbooks).map(item => item.fileName).join(" · ") : "Import your source workbooks to begin";
   document.getElementById("record-count").textContent = loaded ? totalRecords.toLocaleString() : "—";
 }
@@ -160,6 +160,7 @@ async function loadImportFile(importKey, file) {
   try {
     setImportMessage(card, "Reading workbook…");
     const buffer = await file.arrayBuffer();
+    await saveWorkbook(importKey, file.name, buffer);
     const parsed = XLSX.read(buffer, { type: "array", cellDates: true });
     const sheets = {};
     parsed.SheetNames.forEach(name => {
@@ -169,38 +170,15 @@ async function loadImportFile(importKey, file) {
         raw: false
       });
     });
-    const workbook = { fileName: file.name, sheetNames: parsed.SheetNames, sheets };
+    const workbook = { fileName: file.name, sheetNames: parsed.SheetNames, sheets, recordCount: 0 };
     importedWorkbooks[importKey] = workbook;
 
-    const selector = card.querySelector(".import-sheet-select");
-    selector.replaceChildren();
-    parsed.SheetNames.forEach(name => {
-      const option = document.createElement("option");
-      option.value = name;
-      option.textContent = name;
-      selector.appendChild(option);
-    });
-    selector.disabled = parsed.SheetNames.length === 0;
-
     const selectedSheet = chooseSheet(importKey);
-    if (selectedSheet) selector.value = selectedSheet;
-    const { missing, records } = inspectSheet(sheets[selectedSheet] || [], importDefinitions[importKey].required);
-    const fileName = card.querySelector(".import-filename");
-    fileName.textContent = file.name;
-    card.querySelector(".import-records").textContent = `${records.length.toLocaleString()} records`;
-
-    if (missing.length) {
-      setImportMessage(card, `${parsed.SheetNames.length} worksheet(s) found · Check required columns`, true);
-      fileName.textContent = `Missing expected columns: ${missing.join(", ")}`;
-    } else {
-      setImportMessage(card, `Workbook read · ${parsed.SheetNames.length} worksheet(s) · Headers recognized`);
-    }
-    activePreview = { importKey, sheetName: selectedSheet };
-    if (selectedSheet) renderPreview(importKey, selectedSheet);
-    updateDashboard();
+    workbook.recordCount = selectedSheet ? inspectSheet(sheets[selectedSheet], importDefinitions[importKey].required).records.length : 0;
+    renderImportCard(importKey, workbook, selectedSheet);
   } catch (error) {
     console.error(error);
-    setImportMessage(card, "Could not read this file. Check that it is a valid workbook.", true);
+    setImportMessage(card, "Could not save or read this file. Check browser storage space and file validity.", true);
   }
 }
 
@@ -209,6 +187,42 @@ document.querySelectorAll("[data-import]").forEach(card => {
   const input = card.querySelector(".import-file-input");
   const dropZone = card.querySelector(".import-drop-zone");
   const selector = card.querySelector(".import-sheet-select");
+  const removeButton = document.createElement("button");
+  removeButton.type = "button";
+  removeButton.className = "remove-import";
+  removeButton.textContent = "Remove";
+  removeButton.hidden = true;
+  removeButton.addEventListener("click", async () => {
+    if (!confirm(`Remove the saved ${importDefinitions[importKey].title} workbook from this browser?`)) return;
+    try {
+      await deleteSavedWorkbook(importKey);
+      delete importedWorkbooks[importKey];
+      selector.replaceChildren(new Option("Awaiting workbook", ""));
+      selector.disabled = true;
+      card.querySelector(".import-records").textContent = "— records";
+      card.querySelector(".import-filename").textContent = "No saved workbook";
+      setImportMessage(card, "No file selected");
+      removeButton.hidden = true;
+      input.value = "";
+      if (activePreview?.importKey === importKey) {
+        activePreview = null;
+        document.getElementById("import-preview-title").textContent = "No worksheet selected";
+        document.getElementById("import-preview-caption").textContent = "Choose an imported worksheet to inspect a sample of the data.";
+        document.getElementById("import-preview-count").textContent = "0 records";
+        const table = document.getElementById("import-preview-table");
+        table.replaceChildren();
+        const row = table.insertRow();
+        const cell = row.insertCell();
+        cell.className = "empty-state";
+        cell.textContent = "Your imported data preview will appear here.";
+      }
+      updateDashboard();
+    } catch (error) {
+      console.error(error);
+      setImportMessage(card, "Could not remove saved workbook.", true);
+    }
+  });
+  card.querySelector(".import-result-meta").appendChild(removeButton);
 
   input.addEventListener("change", event => loadImportFile(importKey, event.target.files[0]));
   selector.addEventListener("change", () => {
