@@ -184,7 +184,7 @@ function renderPreview(importKey, sheetName) {
   const { headers, records } = inspectSheet(rows, importDefinitions[importKey].required);
   const table = document.getElementById("import-preview-table");
   document.getElementById("import-preview-title").textContent = `${importDefinitions[importKey].title} · ${sheetName}`;
-  document.getElementById("import-preview-caption").textContent = `Showing up to 10 sample rows from ${workbook.fileName}.`;
+  document.getElementById("import-preview-caption").textContent = `Full worksheet preview · ${workbook.fileName}. Scroll to view all ${records.length.toLocaleString()} rows.`;
   document.getElementById("import-preview-count").textContent = `${records.length.toLocaleString()} records`;
   table.replaceChildren();
 
@@ -204,7 +204,7 @@ function renderPreview(importKey, sheetName) {
     headerRow.appendChild(th);
   });
   const tbody = table.createTBody();
-  records.slice(0, 10).forEach(record => {
+  records.forEach(record => {
     const tr = tbody.insertRow();
     headers.forEach((_, index) => {
       const td = tr.insertCell();
@@ -225,6 +225,9 @@ function renderImportCard(importKey, workbook, selectedSheet) {
   const card = document.querySelector(`[data-import="${importKey}"]`);
   const selector = card.querySelector(".import-sheet-select");
   const removeButton = card.querySelector(".remove-import");
+  card.classList.add("has-import");
+  const dropHeading = card.querySelector(".import-drop-zone strong");
+  if (dropHeading) dropHeading.textContent = "Workbook loaded · click to replace";
   const { missing, records } = inspectSheet(workbook.sheets[selectedSheet] || [], importDefinitions[importKey].required);
   selector.replaceChildren(...workbook.sheetNames.map(name => new Option(name, name)));
   selector.value = selectedSheet || "";
@@ -311,6 +314,9 @@ document.querySelectorAll("[data-import]").forEach(card => {
       card.querySelector(".import-records").textContent = "— records";
       card.querySelector(".import-filename").textContent = "No saved workbook";
       setImportMessage(card, "No file selected");
+      card.classList.remove("has-import");
+      const dropHeading = card.querySelector(".import-drop-zone strong");
+      if (dropHeading) dropHeading.textContent = `Drop ${importDefinitions[importKey].title} workbook here`;
       removeButton.hidden = true;
       input.value = "";
       if (activePreview?.importKey === importKey) {
