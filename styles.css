@@ -51,3 +51,7 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 @media(max-width:760px){.import-card-grid{grid-template-columns:1fr}.import-card-grid .import-card-heading{min-height:0}.import-card{padding:16px}.import-card-primary{padding:17px}}
 
 /* SLA rules are the fifth import source. */
+
+.remove-import{border:1px solid #e3c9b8;background:#fffaf5;color:#a64e2b;border-radius:6px;padding:7px 9px;font:600 9px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.remove-import:hover{background:#f8e8dc}
+.remove-import[hidden]{display:none}
