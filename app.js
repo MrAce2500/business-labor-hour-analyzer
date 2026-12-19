@@ -32,32 +32,46 @@ const STORE_NAME = "workbooks";
 async function restoreSavedImports() {
   try {
     const saved = await readSavedWorkbooks();
-    // SLA dates come directly from each Sales Orders row; retire the old standalone import.
-    if (saved.slaDeadlines) await deleteSavedWorkbook("slaDeadlines");
+    const restoreErrors = [];
     for (const [importKey, entry] of Object.entries(saved)) {
       if (!importDefinitions[importKey] || !entry?.buffer) continue;
-      const parsed = XLSX.read(entry.buffer, { type: "array", cellDates: true });
-      const sheets = {};
-      parsed.SheetNames.forEach(name => {
-        sheets[name] = XLSX.utils.sheet_to_json(parsed.Sheets[name], {
-          header: 1,
-          defval: "",
-          raw: false
+      try {
+        const parsed = XLSX.read(entry.buffer, { type: "array", cellDates: true });
+        const sheets = {};
+        parsed.SheetNames.forEach(name => {
+          sheets[name] = XLSX.utils.sheet_to_json(parsed.Sheets[name], {
+            header: 1,
+            defval: "",
+            raw: false
+          });
         });
-      });
-      const workbook = { fileName: entry.fileName || "Saved workbook", sheetNames: parsed.SheetNames, sheets, recordCount: 0 };
-      importedWorkbooks[importKey] = workbook;
-      const selectedSheet = chooseSheet(importKey);
-      workbook.recordCount = selectedSheet
-        ? inspectSheet(sheets[selectedSheet], importDefinitions[importKey].required).records.length
-        : 0;
-      renderImportCard(importKey, workbook, selectedSheet);
+        const workbook = { fileName: entry.fileName || "Saved workbook", sheetNames: parsed.SheetNames, sheets, recordCount: 0 };
+        importedWorkbooks[importKey] = workbook;
+        const selectedSheet = chooseSheet(importKey);
+        workbook.recordCount = selectedSheet
+          ? inspectSheet(sheets[selectedSheet], importDefinitions[importKey].required).records.length
+          : 0;
+        renderImportCard(importKey, workbook, selectedSheet);
+      } catch (workbookError) {
+        console.error(`Could not restore ${importKey}:`, workbookError);
+        restoreErrors.push(`${importDefinitions[importKey].title}: ${workbookError.message || "read error"}`);
+      }
+    }
+    // Retire the old SLA workbook only after the current imports have been restored.
+    // A cleanup failure must never prevent the other workbooks from loading.
+    if (saved.slaDeadlines) {
+      try { await deleteSavedWorkbook("slaDeadlines"); }
+      catch (cleanupError) { console.warn("Old SLA workbook cleanup skipped:", cleanupError); }
     }
     updateDashboard();
+    if (restoreErrors.length) {
+      const firstCard = document.querySelector('[data-import="salesOrders"]');
+      if (firstCard) setImportMessage(firstCard, `Some saved workbooks could not be restored: ${restoreErrors.join("; ")}`, true);
+    }
   } catch (error) {
     console.error("Could not restore saved imports:", error);
     const firstCard = document.querySelector('[data-import="salesOrders"]');
-    if (firstCard) setImportMessage(firstCard, "Could not restore saved workbooks in this browser.", true);
+    if (firstCard) setImportMessage(firstCard, `Could not restore saved workbooks: ${error.message || "storage error"}`, true);
   }
 }
 
