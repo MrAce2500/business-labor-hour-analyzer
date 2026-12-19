@@ -824,6 +824,7 @@ function renderImportCard(importKey, workbook, selectedSheet) {
   activePreview = { importKey, sheetName: selectedSheet };
   if (selectedSheet) renderPreview(importKey, selectedSheet);
   updateDashboard();
+  if (importKey === "shiftSchedule") renderStaffPage();
 }
 
 function chooseSheet(importKey, requestedSheet) {
@@ -915,6 +916,7 @@ document.querySelectorAll("[data-import]").forEach(card => {
         cell.textContent = "Your imported data preview will appear here.";
       }
       updateDashboard();
+      if (importKey === "shiftSchedule") renderStaffPage();
     } catch (error) {
       console.error(error);
       setImportMessage(card, "Could not remove saved workbook.", true);
