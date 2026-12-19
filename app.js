@@ -254,11 +254,16 @@ function channelCategory(value) {
 }
 
 function dateKey(value) {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return `${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,"0")}-${String(value.getDate()).padStart(2,"0")}`;
-  }
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return `${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,"0")}-${String(value.getDate()).padStart(2,"0")}`;
   const text = String(value ?? "").trim();
   if (!text) return "";
+  if (/^\d{5}(?:\.\d+)?$/.test(text)) {
+    const serial = Number(text);
+    if (serial > 20000 && serial < 80000) {
+      const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000);
+      return `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,"0")}-${String(date.getUTCDate()).padStart(2,"0")}`;
+    }
+  }
   const iso = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (iso) return `${iso[1]}-${String(iso[2]).padStart(2,"0")}-${String(iso[3]).padStart(2,"0")}`;
   const us = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
@@ -272,12 +277,10 @@ function dateKey(value) {
 }
 
 function calculateActualLabor(workDate = null) {
-  let salesRows = allWorkbookRowsAsObjects("salesOrders");
-  if (workDate) salesRows = salesRows.filter(row => dateKey(valueFrom(row, "Start Date")) === workDate);
+  const allSalesRows = allWorkbookRowsAsObjects("salesOrders");
   const uphRows = allWorkbookRowsAsObjects("uphValues");
-  if (!salesRows.length || !uphRows.length) {
-    return { ready: false, reason: "Import Sales Orders and UPH Values to calculate actual labor." };
-  }
+  if (!allSalesRows.length || !uphRows.length) return { ready: false, reason: "Import Sales Orders and UPH Values to calculate actual labor." };
+  const salesRows = workDate ? allSalesRows.filter(row => dateKey(valueFrom(row, "Start Date")) === workDate) : allSalesRows;
 
   const uphByClientDepartment = new Map();
   uphRows.forEach(row => {
