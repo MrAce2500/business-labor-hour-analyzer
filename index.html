@@ -8,7 +8,7 @@
   <title>Labor Intelligence</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=department-summary-3" defer></script>
+  <script src="app.js?v=staff-scheduler-1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -21,6 +21,7 @@
       <nav aria-label="Main navigation">
         <a class="nav-link active" href="#dashboard" data-page-link="dashboard"><span>▦</span> Dashboard</a>
         <a class="nav-link" href="#general" data-page-link="general"><span>▤</span> General</a>
+        <a class="nav-link" href="#staff" data-page-link="staff"><span>♙</span> Staff</a>
         <a class="nav-link" href="#imports" data-page-link="imports"><span>⇧</span> Imports</a>
       </nav></aside>
 
@@ -35,7 +36,7 @@
         <section class="panel daily-filter-panel">
           <label class="daily-date-label" for="analysis-date">WORK DATE</label>
           <input id="analysis-date" type="date">
-          <p>Daily workload is filtered using the Sales Orders <strong>Start Date</strong>.</p>
+          <p>Recommendations respect Start Date, separate Pick/Pack deadlines, and available staffing capacity.</p>
         </section>
         <section class="dashboard-analysis-top">
           <article class="panel analysis-panel">
@@ -91,6 +92,26 @@
             </div>
           </article>
         </section></section>
+
+
+      <section class="page" id="page-staff" data-page="staff" hidden>
+        <div class="page-intro"><span class="section-kicker">WORKFORCE CAPACITY</span><h2>Staff</h2><p>Set the normal staffing level for each department, then add date-specific adjustments when the actual headcount changes.</p></div>
+        <section class="panel staff-panel">
+          <div class="panel-heading"><div><span class="section-kicker">BASELINE STAFFING</span><h3>General staff on hand</h3><p>Used on any date without a specific override.</p></div><span class="panel-icon">♙</span></div>
+          <div class="staff-table-wrap"><table class="staff-table"><thead><tr><th>Department</th><th>Staff on hand</th></tr></thead><tbody id="general-staff-rows"></tbody></table></div>
+        </section>
+        <section class="panel staff-panel">
+          <div class="panel-heading"><div><span class="section-kicker">DAILY ADJUSTMENTS</span><h3>Date-specific staff on hand</h3><p>Enter actual available headcount for a selected day. These values override the general baseline for that date only.</p></div></div>
+          <div class="staff-date-controls"><label for="staff-work-date">WORK DATE</label><input id="staff-work-date" type="date"></div>
+          <div class="staff-table-wrap"><table class="staff-table"><thead><tr><th>Department</th><th>Staff on hand</th><th>Baseline</th></tr></thead><tbody id="daily-staff-rows"></tbody></table></div>
+          <p class="staff-help">Leave a daily field blank to use the general staffing level. Enter 0 if nobody is available in that department.</p>
+        </section>
+        <section class="panel staff-panel">
+          <div class="panel-heading"><div><span class="section-kicker">CAPACITY ASSUMPTION</span><h3>Productive hours per person</h3><p>Used to translate headcount into daily labor capacity. Adjust this to match your operation.</p></div></div>
+          <label class="staff-hours-control" for="productive-hours">PRODUCTIVE HOURS / PERSON / DAY<input id="productive-hours" type="number" min="0" max="24" step="0.1" value="7.2"></label>
+          <p class="staff-help">Capacity = staff on hand × productive hours per person.</p>
+        </section>
+      </section>
 
       <section class="page" id="page-imports" data-page="imports" hidden>
         <div class="page-intro"><span class="section-kicker">DATA INTAKE</span><h2>Imports</h2><p>Load the four source workbooks used by the labor planning workspace. Imports are saved in this browser until you remove them.</p></div>
