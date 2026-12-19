@@ -337,19 +337,25 @@ function calculateActualLabor(workDate = null) {
 
     // Returns and receiving use the order's total units and their own UPH standards.
     if (channel === "Returns Web" || channel === "Returns Wholesale") {
-      addWork(channel, client, numberValue(valueFrom(row, "Total Units")), row, "");
+      const returnUnits = numberValue(valueFrom(row, "Total Units"));
+      // Returns work has two labor activities: Returns processing and Putaway Returns.
+      addWork(channel, client, returnUnits, row, "");
+      addWork("Putaway Returns", client, returnUnits, row, "");
       return;
     }
     if (channel === "Receiving") {
-      addWork("Receiving", client, numberValue(valueFrom(row, "Total Units")), row, "");
+      const receivingUnits = numberValue(valueFrom(row, "Total Units"));
+      // Receiving orders also create a separate Putaway Receiving workload.
+      addWork("Receiving", client, receivingUnits, row, "");
+      addWork("Putaway Receiving", client, receivingUnits, row, "");
       return;
     }
 
     unsupportedChannelUnits += picked + packed + numberValue(valueFrom(row, "Total Units"));
   });
 
-  // Dashboard categories. Inventory / Stock is reserved for Putaway work only;
-  // Cycle Count is intentionally excluded because it is not order-driven.
+  // Dashboard categories. All Putaway activities roll into Inventory / Stock.
+  // Cycle Count is excluded because it is not order-driven.
   const dashboardDepartment = activity => {
     const name = String(activity || "").trim().toLowerCase();
     if (name.startsWith("putaway")) return "Inventory / Stock";
@@ -397,29 +403,30 @@ function renderDepartmentSummaryTable(tableSelector, calculation) {
   body.replaceChildren();
   const byDepartment = new Map(calculation.items.map(item => [item.department, item]));
   const rows = [
-    { name: "Inventory / Stock", status: "Putaway volume mapping required" },
-    { name: "Packing", status: "Calculated" },
-    { name: "Picking", status: "Calculated" },
-    { name: "Receiving", status: "Calculated" },
-    { name: "Returns", status: "Calculated" },
-    { name: "Shipping", status: "Not calculated" },
-    { name: "VAS", status: "Not calculated" }
+    { name: "Inventory / Stock" },
+    { name: "Packing" },
+    { name: "Picking" },
+    { name: "Receiving" },
+    { name: "Returns" }
   ];
   rows.forEach(definition => {
     const item = byDepartment.get(definition.name);
     const row = body.insertRow();
+    const status = item
+      ? (item.unmatchedUnits > 0 ? "Partially matched" : "Calculated")
+      : "No volume for selected date";
     const values = item
       ? [definition.name,
          item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
          item.hours>0?(item.matchedUnits/item.hours).toLocaleString(undefined,{maximumFractionDigits:1}):"—",
          item.hours.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),
          item.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2}),
-         definition.status]
-      : [definition.name, "—", "—", "—", "—", definition.status];
+         status]
+      : [definition.name, "0", "—", "0.00", "0", status];
     values.forEach((value,index) => {
       const cell=row.insertCell();
       cell.textContent=value;
-      if(index===5 && definition.status!=="Calculated") cell.className="department-status-muted";
+      if(index===5 && !item) cell.className="department-status-muted";
     });
     if(item?.unmatchedUnits>0) row.classList.add("has-unmatched");
     if(!item) row.classList.add("department-not-calculated");
