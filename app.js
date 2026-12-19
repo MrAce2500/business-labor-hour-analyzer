@@ -195,7 +195,7 @@ function numberValue(value) {
 }
 
 function channelCategory(value) {
-  const channel = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\\s+/g, " ");
+  const channel = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
   if (channel === "web" || channel === "e commerce" || channel === "ecommerce" || channel === "web order") return "Web";
   if (channel === "retail" || channel === "retail order") return "Retail";
   if (channel === "wholesale" || channel === "wholesale order") return "Wholesale";
