@@ -392,12 +392,12 @@ function updateDashboard() {
   const count = document.getElementById("import-count");
   const status = document.getElementById("file-status");
   const records = document.getElementById("record-count");
-  if (count) count.textContent = `${loaded} of 5`;
-  if (status) status.textContent = loaded === 5 ? "All sources loaded" : loaded ? "Sources in progress" : "No files loaded";
+  if (count) count.textContent = `${loaded} of 4`;
+  if (status) status.textContent = loaded === 4 ? "All sources loaded" : loaded ? "Sources in progress" : "No files loaded";
   if (records) records.textContent = loaded ? totalRecords.toLocaleString() : "—";
 
   const readiness = document.getElementById("readiness-total");
-  if (readiness) readiness.textContent = `${loaded} / 5`;
+  if (readiness) readiness.textContent = `${loaded} / 4`;
   const list = document.getElementById("source-status-list");
   if (list) {
     list.replaceChildren();
