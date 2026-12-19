@@ -220,10 +220,15 @@ function numberValue(value) {
 }
 
 function channelCategory(value) {
-  const channel = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
-  if (channel === "web" || channel === "e commerce" || channel === "ecommerce" || channel === "web order") return "Web";
-  if (channel === "retail" || channel === "retail order") return "Retail";
-  if (channel === "wholesale" || channel === "wholesale order") return "Wholesale";
+  const channel = String(value ?? "").trim().toLowerCase()
+    .replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (["web", "e commerce", "ecommerce", "web order"].includes(channel)) return "Web";
+  if (["retail", "retail order"].includes(channel)) return "Retail";
+  if (["wholesale", "wholesale order"].includes(channel)) return "Wholesale";
+  if (["wholesale+vas", "wholesale + vas", "wholesale vas"].includes(channel)) return "Wholesale+VAS";
+  if (["returns web", "web returns", "return web"].includes(channel)) return "Returns Web";
+  if (["returns wholesale", "wholesale returns", "return wholesale"].includes(channel)) return "Returns Wholesale";
+  if (["receiving", "inbound receiving"].includes(channel)) return "Receiving";
   return null;
 }
 
@@ -279,12 +284,26 @@ function calculateActualLabor() {
     const picked = numberValue(valueFrom(row, "Picked Units"));
     const packed = numberValue(valueFrom(row, "Packed Units"));
     if (picked > 0 || packed > 0) activeOrders += 1;
-    if (!channel) {
-      unsupportedChannelUnits += picked + packed;
+    if (channel === "Retail" || channel === "Web" || channel === "Wholesale" || channel === "Wholesale+VAS") {
+      const pickPackChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
+      addWork(`Picking ${pickPackChannel}`, client, picked, row, "SLA Pick");
+      addWork(`Packing ${pickPackChannel}`, client, packed, row, "SLA Pack");
+      if (channel === "Wholesale+VAS") unsupportedChannelUnits += numberValue(valueFrom(row, "Total Units"));
       return;
     }
-    addWork(`Picking ${channel}`, client, picked, row, "SLA Pick");
-    addWork(`Packing ${channel}`, client, packed, row, "SLA Pack");
+
+    // Returns and receiving use the order's total units and their own UPH standards.
+    if (channel === "Returns Web" || channel === "Returns Wholesale") {
+      addWork(channel, client, numberValue(valueFrom(row, "Total Units")), row,
+        channel === "Returns Web" ? "SLA Pack" : "SLA Pack");
+      return;
+    }
+    if (channel === "Receiving") {
+      addWork("Receiving", client, numberValue(valueFrom(row, "Total Units")), row, "SLA Pack");
+      return;
+    }
+
+    unsupportedChannelUnits += picked + packed + numberValue(valueFrom(row, "Total Units"));
   });
 
   const items = [...departments.values()].sort((a, b) => a.department.localeCompare(b.department));
@@ -323,8 +342,8 @@ function updateLaborAnalysis() {
 
   const note = document.getElementById("analysis-calculation-note");
   note.textContent = calculation.items.length
-    ? `Actual calculation reads all ${calculation.salesCount.toLocaleString()} unique Sales Orders and ${calculation.uphCount.toLocaleString()} unique client/department UPH entries across their worksheets. Picking uses Picked Units and SLA Pick; packing uses Packed Units and SLA Pack. Each order's deadline is retained with its department labor hours. ${calculation.unsupportedChannelUnits.toLocaleString()} units are in channels not yet mapped to a department.`
-    : "No recognized Retail, Web, or Wholesale picking/packing volume was found. Check the Sales Orders Channel values.";
+    ? `Actual calculation reads all ${calculation.salesCount.toLocaleString()} unique Sales Orders and ${calculation.uphCount.toLocaleString()} unique client/department UPH entries across their worksheets. Retail, Web, and Wholesale use Picked/Packed Units with separate SLA Pick/SLA Pack deadlines. Returns and Receiving use Total Units with their own UPH departments. Wholesale+VAS is currently counted as regular Wholesale pick/pack; its VAS component remains excluded until a VAS productivity standard and volume rule are confirmed. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside the mapped labor calculations.`
+    : "No supported order volume was found. Check the Sales Orders Channel values and UPH department names.";
 
   const body = document.querySelector("#actual-labor-table tbody");
   body.replaceChildren();
@@ -333,7 +352,7 @@ function updateLaborAnalysis() {
     const cell = row.insertCell();
     cell.colSpan = 5;
     cell.className = "empty-state";
-    cell.textContent = "No supported actual volume found. Current first pass recognizes Retail, Web, and Wholesale channels.";
+    cell.textContent = "No supported actual volume found for the mapped order categories.";
     return;
   }
 
