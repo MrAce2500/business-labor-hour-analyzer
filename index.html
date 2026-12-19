@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4eee4">
+  <title>Bergen Labor Intelligence</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Bergen Labor Intelligence home">
+        <span class="brand-mark">B</span>
+        <span><strong>BERGEN</strong><small>LABOR INTELLIGENCE</small></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav>
+        <a class="nav-link active" href="#overview"><span>▦</span> Overview</a>
+        <a class="nav-link" href="#import"><span>⇧</span> Import data</a>
+        <a class="nav-link" href="#analysis"><span>⌁</span> Labor analysis</a>
+        <a class="nav-link" href="#staffing"><span>♙</span> Staffing plan</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="status-dot"></div>
+        <div><strong>Local workspace</strong><small>Your files stay in this browser</small></div>
+      </div>
+    </aside>
+
+    <main class="main-content" id="overview">
+      <header class="topbar">
+        <div><span class="eyebrow">WORKFORCE PLANNING</span><h1>Labor intelligence</h1></div>
+        <div class="topbar-right"><span class="private-tag">PRIVATE WORKSPACE</span><div class="avatar">MA</div></div>
+      </header>
+
+      <section class="welcome-row">
+        <div><h2>See the work. Plan the team.</h2><p>Turn operational data into clear labor-hour insights and smarter staffing decisions.</p></div>
+        <a class="primary-button" href="#import">＋ Import workbook</a>
+      </section>
+
+      <section class="metric-grid" aria-label="Workspace summary">
+        <article class="metric-card"><span class="metric-label">WORKBOOK STATUS</span><strong id="file-status">No file loaded</strong><small id="file-detail">Import an Excel or CSV file to begin</small></article>
+        <article class="metric-card"><span class="metric-label">ROWS DETECTED</span><strong id="row-count">—</strong><small>Records in selected sheet</small></article>
+        <article class="metric-card"><span class="metric-label">COLUMNS DETECTED</span><strong id="column-count">—</strong><small>Available data fields</small></article>
+        <article class="metric-card accent-card"><span class="metric-label">NEXT STEP</span><strong>Map your data</strong><small>Connect fields to labor analysis</small></article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel import-panel" id="import">
+          <div class="panel-heading"><div><span class="section-kicker">STEP 01</span><h3>Bring in your data</h3><p>Start with the workbook your operation already uses.</p></div><span class="file-icon">↥</span></div>
+          <label class="drop-zone" id="drop-zone" for="file-input">
+            <span class="upload-symbol">↑</span>
+            <strong>Drop your workbook here</strong>
+            <span>or <u>browse files</u> on your computer</span>
+            <small>Supports .xlsx, .xls, and .csv</small>
+            <input id="file-input" type="file" accept=".xlsx,.xls,.csv">
+          </label>
+          <div class="privacy-note"><span>⌑</span><span><strong>Data stays local</strong><br>Your selected file is read in this browser and is not uploaded to a server.</span></div>
+          <div id="import-message" class="message" role="status">No workbook selected yet.</div>
+        </article>
+
+        <article class="panel" id="analysis">
+          <div class="panel-heading"><div><span class="section-kicker">STEP 02</span><h3>Understand the structure</h3><p>We'll inspect the selected sheet before calculating anything.</p></div><span class="step-number">02</span></div>
+          <div class="structure-list">
+            <div><span class="structure-icon">▤</span><span><strong>Source sheets</strong><small>Choose the worksheet to analyze</small></span><b id="sheet-count">—</b></div>
+            <div><span class="structure-icon">⌗</span><span><strong>Column recognition</strong><small>Identify dates, departments, volumes and UPHs</small></span><b id="mapping-status">Pending</b></div>
+            <div><span class="structure-icon">✓</span><span><strong>Data quality</strong><small>Check for missing or inconsistent values</small></span><b>Pending</b></div>
+          </div>
+          <label class="field-label" for="sheet-select">WORKSHEET</label>
+          <select id="sheet-select" disabled><option>Import a workbook first</option></select>
+        </article>
+      </section>
+
+      <section class="panel preview-panel" id="staffing">
+        <div class="panel-heading preview-heading"><div><span class="section-kicker">DATA PREVIEW</span><h3>What your workbook contains</h3><p id="preview-caption">A preview will appear after you import a file.</p></div><span class="preview-count" id="preview-count">0 records</span></div>
+        <div class="table-wrap"><table id="preview-table"><tbody><tr><td class="empty-state">Your imported data will appear here.</td></tr></tbody></table></div>
+      </section>
+
+      <footer><span>BERGEN LABOR INTELLIGENCE</span><span>Early prototype · Built for operational analysis</span></footer>
+    </main>
+  </div>
+</body>
+</html>
