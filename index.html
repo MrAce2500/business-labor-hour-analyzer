@@ -13,13 +13,14 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#overview" aria-label="Labor Intelligence home">
+      <a class="brand" href="#dashboard" aria-label="Labor Intelligence home">
         <span class="brand-mark">L</span>
         <span><strong>LABOR</strong><small>INTELLIGENCE</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
       <nav aria-label="Main navigation">
-        <a class="nav-link active" href="#overview" data-page-link="overview"><span>▦</span> Dashboard</a>
+        <a class="nav-link active" href="#dashboard" data-page-link="dashboard"><span>▦</span> Dashboard</a>
+        <a class="nav-link" href="#general" data-page-link="general"><span>▤</span> General</a>
         <a class="nav-link" href="#imports" data-page-link="imports"><span>⇧</span> Imports</a>
       </nav></aside>
 
@@ -29,7 +30,42 @@
         
       </header>
 
-      <section class="page active-page" id="page-overview" data-page="overview"><section class="dashboard-analysis-top">
+      <section class="page active-page" id="page-dashboard" data-page="dashboard">
+        <div class="page-intro"><span class="section-kicker">DAILY OPERATIONS</span><h2>Daily Dashboard</h2><p>Select a work date to calculate the labor associated with orders scheduled to start that day.</p></div>
+        <section class="panel daily-filter-panel">
+          <label class="daily-date-label" for="analysis-date">WORK DATE</label>
+          <input id="analysis-date" type="date">
+          <p>Daily workload is filtered using the Sales Orders <strong>Start Date</strong>.</p>
+        </section>
+        <section class="dashboard-analysis-top">
+          <article class="panel analysis-panel">
+            <div class="panel-heading">
+              <div><span class="section-kicker">DAILY LABOR ANALYSIS</span><h3>Labor by department</h3><p id="daily-analysis-subtitle">Calculated from the selected work date.</p></div>
+              <span class="panel-icon">▥</span>
+            </div>
+            <div class="analysis-empty" id="daily-analysis-empty">
+              <strong>Waiting for daily data</strong>
+              <p>Import Sales Orders and UPH Values to calculate labor for the selected day.</p>
+            </div>
+            <div class="analysis-results" id="daily-analysis-results" hidden>
+              <div class="analysis-summary-grid">
+                <div class="analysis-stat"><span>TOTAL LABOR HOURS</span><strong id="daily-total-hours">—</strong><small>Hours with matching UPH rates</small></div>
+                <div class="analysis-stat"><span>ORDERS WITH ACTIVITY</span><strong id="daily-order-count">—</strong><small>Orders starting on this date</small></div>
+                <div class="analysis-stat"><span>UNMATCHED UNITS</span><strong id="daily-unmatched-units">—</strong><small>Units missing a client/department UPH</small></div>
+              </div>
+              <p class="analysis-calculation-note" id="daily-calculation-note">Daily volume × client-specific UPH standards.</p>
+              <div class="analysis-table-wrap">
+                <table class="analysis-table" id="daily-labor-table">
+                  <thead><tr><th>Department</th><th>Units</th><th>Effective UPH</th><th>Labor Hours</th><th>Unmatched Units</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+        </section>
+      </section>
+
+      <section class="page" id="page-general" data-page="general"><section class="dashboard-analysis-top">
           <article class="panel analysis-panel">
             <div class="panel-heading">
               <div><span class="section-kicker">LABOR ANALYSIS</span><h3>Actual labor by department</h3><p>Calculated from imported Sales Orders and client-specific UPH Goals.</p></div>
