@@ -19,6 +19,11 @@ const importDefinitions = {
     title: "Forecasted Volume",
     required: ["Date", "Client ID", "Channel", "Volume (Units)"],
     preferredSheet: null
+  },
+  slaDeadlines: {
+    title: "SLA Deadlines",
+    required: ["Department", "SLA Days"],
+    preferredSheet: null
   }
 };
 
@@ -71,7 +76,7 @@ function inspectSheet(rows, requiredHeaders) {
 function updateDashboard() {
   const loaded = Object.keys(importedWorkbooks).length;
   const totalRecords = Object.values(importedWorkbooks).reduce((sum, item) => sum + item.recordCount, 0);
-  document.getElementById("import-count").textContent = `${loaded} of 4`;
+  document.getElementById("import-count").textContent = `${loaded} of 5`;
   document.getElementById("file-status").textContent = loaded === 4 ? "All sources loaded" : loaded ? "Sources in progress" : "No files loaded";
   document.getElementById("file-detail").textContent = loaded ? Object.values(importedWorkbooks).map(item => item.fileName).join(" · ") : "Import your source workbooks to begin";
   document.getElementById("record-count").textContent = loaded ? totalRecords.toLocaleString() : "—";
