@@ -211,3 +211,37 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .data-row-count{font-size:10px;color:var(--muted);text-align:right;margin:9px 0 0}
 @media(max-width:800px){.data-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:550px){.data-summary-grid{grid-template-columns:1fr}.data-controls{align-items:stretch;flex-direction:column}.data-search-label input,.data-filter-label select{width:100%}.data-export-button{align-self:flex-start}}
+
+/* Compact data previews: keep them within the visible workspace. */
+.import-preview-panel .table-wrap {
+  max-height: min(42vh, 360px);
+  overflow: auto;
+}
+.import-preview-panel table {
+  font-size: 9px;
+}
+.import-preview-panel th,
+.import-preview-panel td {
+  padding: 6px 8px;
+}
+.data-table-wrap {
+  max-height: min(42vh, 360px);
+  overflow: auto;
+}
+.data-table {
+  font-size: 9px;
+}
+.data-table th,
+.data-table td {
+  padding: 6px 7px;
+}
+.analysis-table-wrap {
+  max-width: 100%;
+  overflow: auto;
+}
+@media (max-height: 800px) {
+  .import-preview-panel .table-wrap,
+  .data-table-wrap {
+    max-height: 34vh;
+  }
+}
