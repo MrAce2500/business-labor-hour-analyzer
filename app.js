@@ -645,7 +645,7 @@ function renderDataPage() {
     const head=sourceTable.createTHead().insertRow();
     headers.forEach(label=>{const th=document.createElement("th");th.textContent=label||"(blank header)";head.appendChild(th);});
     const body=sourceTable.createTBody();
-    rawRows.slice(1).forEach(values=>{
+    rawRows.slice(1,201).forEach(values=>{
       if(!values.some(value=>value!==null&&value!==""))return;
       const row=body.insertRow();
       headers.forEach((_,i)=>dataCell(row,values[i]??""));
