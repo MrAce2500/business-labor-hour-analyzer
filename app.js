@@ -32,7 +32,7 @@ function invalidateAnalysisCaches() {
 }
 const STAFF_DEPARTMENTS = ["Inventory / Stock", "Packing", "Picking", "Receiving", "Returns"];
 const STAFF_STORAGE_KEY = "labor-intelligence-staff-v1";
-let staffSettings = { general: Object.fromEntries(STAFF_DEPARTMENTS.map(name => [name, { experienced: 0, new: 0 }])), daily: {}, productiveHours: 7.2, shiftHours: 8, newEmployeeProductivity: 50 };
+let staffSettings = { general: Object.fromEntries(STAFF_DEPARTMENTS.map(name => [name, { experienced: 0, new: 0 }])), daily: {}, productiveHours: 7.2, shiftHours: 8, newEmployeeProductivity: 50, availabilityBaseline: 75 };
 let activePreview = null;
 let dataPageNeedsRender = true;
 
