@@ -146,7 +146,7 @@ function showPage(pageName) {
     page.classList.toggle("active-page", active);
   });
   links.forEach(link => link.classList.toggle("active", link.dataset.pageLink === target));
-  document.getElementById("page-title").textContent = ({imports:"Imports",weekly:"Weekly Workload",staff:"Staff"})[target] || "Dashboard";
+  document.getElementById("page-title").textContent = ({imports:"Imports",weekly:"Weekly Workload",data:"Data",staff:"Staff"})[target] || "Dashboard";
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -516,6 +516,147 @@ function currentIsoWeekValue() {
   const week = Math.ceil((((day-yearStart)/86400000)+1)/7);
   return `${day.getFullYear()}-W${String(week).padStart(2,"0")}`;
 }
+function dataCell(row,value) {
+  const cell=row.insertCell();
+  cell.textContent=value===null||value===undefined||value===""?"—":String(value);
+  return cell;
+}
+function displayNumber(value,digits=2) {
+  return Number(value||0).toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
+}
+function orderTypeOf(row) {
+  return String(valueFrom(row,"Sales Order Type","Order Type","Order Type Name","Channel","Sales Channel")||"Unclassified").trim();
+}
+function clientNameOf(row) {
+  return String(valueFrom(row,"Client Name","Customer Name","Client","Client ID","Customer ID")||"Unknown client").trim();
+}
+function announcedDateOf(row) {
+  return dateKey(valueFrom(row,"Date Announced","Announced Date","Date Announced to Warehouse","Create Date"));
+}
+function renderDataPage() {
+  const orderBody=document.querySelector("#data-orders-table tbody");
+  const detailBody=document.querySelector("#data-calculations-table tbody");
+  const sourceTable=document.getElementById("data-source-table");
+  if(!orderBody||!detailBody||!sourceTable) return;
+  const sales=allWorkbookRowsAsObjects("salesOrders");
+  const uph=allWorkbookRowsAsObjects("uphValues");
+  if(!sales.length||!uph.length){
+    document.getElementById("data-order-count").textContent=sales.length.toLocaleString();
+    document.getElementById("data-total-volume").textContent="—";
+    document.getElementById("data-total-hours").textContent="—";
+    document.getElementById("data-unmatched-units").textContent="—";
+    orderBody.replaceChildren();
+    const row=orderBody.insertRow();const cell=row.insertCell();cell.colSpan=16;cell.className="empty-state";
+    cell.textContent="Import Sales Orders and UPH Values to see order-level labor calculations.";
+    detailBody.replaceChildren();const detailRow=detailBody.insertRow();const detailCell=detailRow.insertCell();detailCell.colSpan=10;detailCell.className="empty-state";detailCell.textContent="Both source workbooks are required to calculate labor hours.";
+    sourceTable.replaceChildren();const sourceRow=sourceTable.insertRow();const sourceCell=sourceRow.insertCell();sourceCell.className="empty-state";sourceCell.textContent=sales.length?"Import UPH Values to calculate labor.":"Import Sales Orders to inspect source fields.";
+    document.getElementById("data-visible-count").textContent="";
+    return;
+  }
+  const calculation=calculateActualLabor();
+  if(!calculation.ready)return;
+  const volumeOf=row=>numberValue(valueFrom(row,"Total Units","Volume","Volume Units","Order Volume","Units"));
+  const totalVolume=sales.reduce((sum,row)=>sum+volumeOf(row),0);
+  document.getElementById("data-order-count").textContent=sales.length.toLocaleString();
+  document.getElementById("data-total-volume").textContent=totalVolume.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById("data-total-hours").textContent=displayNumber(calculation.totalHours);
+  document.getElementById("data-unmatched-units").textContent=calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
+  const sourceById=new Map();
+  sales.forEach(row=>{
+    const id=String(valueFrom(row,"Order ID")).trim();
+    if(id&&!sourceById.has(id))sourceById.set(id,row);
+  });
+  const orderLabor=new Map();
+  calculation.orderLaborDetails.forEach(item=>{
+    const id=String(item.orderId||"").trim();
+    if(!orderLabor.has(id))orderLabor.set(id,{hoursByDept:{},unmatched:0,total:0});
+    const group=orderLabor.get(id);
+    if(item.laborHours!==null&&item.laborHours!==undefined){
+      group.hoursByDept[item.department]=(group.hoursByDept[item.department]||0)+item.laborHours;
+      group.total+=item.laborHours;
+    }else group.unmatched+=item.units||0;
+  });
+  const typeFilter=document.getElementById("data-type-filter");
+  const types=[...new Set(sales.map(orderTypeOf))].sort((a,b)=>a.localeCompare(b));
+  const previousType=typeFilter.value;
+  typeFilter.replaceChildren(new Option("All order types",""),...types.map(type=>new Option(type,type)));
+  if(types.includes(previousType))typeFilter.value=previousType;
+  const search=document.getElementById("data-search").value.trim().toLowerCase();
+  const chosenType=typeFilter.value;
+  const visible=sales.filter(row=>{
+    const text=[valueFrom(row,"Order ID"),orderTypeOf(row),clientNameOf(row),valueFrom(row,"Client ID"),valueFrom(row,"Status"),announcedDateOf(row),dateKey(valueFrom(row,"Start Date"))].join(" ").toLowerCase();
+    return (!search||text.includes(search))&&(!chosenType||orderTypeOf(row)===chosenType);
+  });
+  orderBody.replaceChildren();
+  visible.forEach((source,index)=>{
+    const id=String(valueFrom(source,"Order ID")).trim();
+    const labor=orderLabor.get(id)||{hoursByDept:{},unmatched:0,total:0};
+    const row=orderBody.insertRow();
+    if(labor.unmatched>0)row.classList.add("has-unmatched");
+    const values=[
+      id||"(row "+(index+1)+")",orderTypeOf(source),clientNameOf(source),announcedDateOf(source),
+      dateKey(valueFrom(source,"Start Date")),valueFrom(source,"Status"),
+      volumeOf(source).toLocaleString(undefined,{maximumFractionDigits:2}),
+      numberValue(valueFrom(source,"Picked Units")).toLocaleString(),
+      numberValue(valueFrom(source,"Packed Units")).toLocaleString(),
+      displayNumber(labor.hoursByDept.Picking||0),displayNumber(labor.hoursByDept.Packing||0),
+      displayNumber(labor.hoursByDept["Inventory / Stock"]||0),displayNumber(labor.hoursByDept.Receiving||0),
+      displayNumber(labor.hoursByDept.Returns||0),displayNumber(labor.total),
+      (labor.unmatched||0).toLocaleString(undefined,{maximumFractionDigits:2})
+    ];
+    values.forEach(value=>dataCell(row,value));
+  });
+  document.getElementById("data-visible-count").textContent="Showing "+visible.length.toLocaleString()+" of "+sales.length.toLocaleString()+" orders.";
+  detailBody.replaceChildren();
+  const visibleIds=new Set(visible.map(row=>String(valueFrom(row,"Order ID")).trim()));
+  let detailCount=0;
+  calculation.orderLaborDetails.forEach(item=>{
+    if(!visibleIds.has(String(item.orderId||"").trim()))return;
+    const source=sourceById.get(String(item.orderId||"").trim())||{};
+    const row=detailBody.insertRow();
+    if(item.laborHours===null||item.laborHours===undefined)row.classList.add("has-unmatched");
+    [
+      item.orderId,orderTypeOf(source),clientNameOf(source),announcedDateOf(source),
+      item.department,item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
+      item.uph===null?"Missing":displayNumber(item.uph),item.laborHours===null?"—":displayNumber(item.laborHours),
+      item.slaDeadline||"—",item.uph===null?"UPH missing":"Matched"
+    ].forEach(value=>dataCell(row,value));
+    detailCount++;
+  });
+  if(!detailCount){const row=detailBody.insertRow();const cell=row.insertCell();cell.colSpan=10;cell.className="empty-state";cell.textContent="No mapped labor activity found for the selected orders.";}
+  const workbook=importedWorkbooks.salesOrders;
+  const sheetName=workbook?.sheetNames?.find(name=>(workbook.sheets[name]||[]).length>0);
+  const rawRows=sheetName?workbook.sheets[sheetName]:[];
+  const headers=(rawRows[0]||[]).map(value=>String(value??"").trim());
+  sourceTable.replaceChildren();
+  if(headers.length){
+    const head=sourceTable.createTHead().insertRow();
+    headers.forEach(label=>{const th=document.createElement("th");th.textContent=label||"(blank header)";head.appendChild(th);});
+    const body=sourceTable.createTBody();
+    rawRows.slice(1).forEach(values=>{
+      if(!values.some(value=>value!==null&&value!==""))return;
+      const row=body.insertRow();
+      headers.forEach((_,i)=>dataCell(row,values[i]??""));
+    });
+  }else{
+    const row=sourceTable.insertRow();const cell=row.insertCell();cell.className="empty-state";cell.textContent="No source columns found.";
+  }
+}
+function exportDataCsv() {
+  const table=document.getElementById("data-orders-table");
+  if(!table||!table.tHead)return;
+  const rows=[...table.tHead.rows,...table.tBodies[0].rows].filter(row=>!row.querySelector(".empty-state"));
+  const csv=rows.map(row=>[...row.cells].map(cell=>'"'+String(cell.textContent||"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement("a");
+  link.href=url;link.download="labor-intelligence-order-labor.csv";link.click();
+  URL.revokeObjectURL(url);
+}
+document.getElementById("data-search")?.addEventListener("input",renderDataPage);
+document.getElementById("data-type-filter")?.addEventListener("change",renderDataPage);
+document.getElementById("data-export")?.addEventListener("click",exportDataCsv);
+
 function renderWeeklyWorkload() {
   const weekInput = document.getElementById("workload-week");
   const empty = document.getElementById("weekly-workload-empty");
@@ -698,6 +839,7 @@ function updateDashboard() {
   updateLaborAnalysis();
   updateDailyDashboard();
   renderWeeklyWorkload();
+  renderDataPage();
 }
 
 function setImportMessage(card, message, isError = false) {
