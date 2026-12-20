@@ -181,7 +181,8 @@ document.addEventListener("click", event => {
 });
 window.addEventListener("popstate", () => showPage(location.hash.slice(1) || "dashboard"));
 window.addEventListener("hashchange", () => showPage(location.hash.slice(1) || "dashboard"));
-showPage(location.hash.slice(1) || "dashboard");
+history.replaceState(null, "", `${location.pathname}${location.search}#dashboard`);
+showPage("dashboard");
 loadStaffSettings();
 renderStaffPage();
 
