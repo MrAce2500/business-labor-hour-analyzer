@@ -146,7 +146,7 @@ function showPage(pageName) {
     page.classList.toggle("active-page", active);
   });
   links.forEach(link => link.classList.toggle("active", link.dataset.pageLink === target));
-  document.getElementById("page-title").textContent = ({imports:"Imports",general:"General",staff:"Staff"})[target] || "Dashboard";
+  document.getElementById("page-title").textContent = ({imports:"Imports",weekly:"Weekly Workload",staff:"Staff"})[target] || "Dashboard";
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -170,6 +170,7 @@ window.addEventListener("hashchange", () => showPage(location.hash.slice(1) || "
 showPage(location.hash.slice(1) || "dashboard");
 loadStaffSettings();
 renderStaffPage();
+renderWeeklyWorkload();
 
 function normalizeHeader(value) {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -495,6 +496,90 @@ function updateDailyDashboard() {
 }
 
 
+function isoWeekStart(weekValue) {
+  const match = String(weekValue || "").match(/^(\\d{4})-W(\\d{2})$/);
+  if (!match) return "";
+  const year = Number(match[1]), week = Number(match[2]);
+  const jan4 = new Date(year, 0, 4);
+  const monday = new Date(jan4);
+  monday.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (week - 1) * 7);
+  return `${monday.getFullYear()}-${String(monday.getMonth()+1).padStart(2,"0")}-${String(monday.getDate()).padStart(2,"0")}`;
+}
+function localDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+}
+function currentIsoWeekValue() {
+  const now = new Date();
+  const day = new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  day.setDate(day.getDate() + 4 - (day.getDay() || 7));
+  const yearStart = new Date(day.getFullYear(),0,1);
+  const week = Math.ceil((((day-yearStart)/86400000)+1)/7);
+  return `${day.getFullYear()}-W${String(week).padStart(2,"0")}`;
+}
+function renderWeeklyWorkload() {
+  const weekInput = document.getElementById("workload-week");
+  const empty = document.getElementById("weekly-workload-empty");
+  const results = document.getElementById("weekly-workload-results");
+  if (!weekInput || !empty || !results) return;
+  const mondayKey = isoWeekStart(weekInput.value);
+  if (!mondayKey) return;
+  const monday = new Date(mondayKey+"T12:00:00");
+  const days = [];
+  for (let i=0;i<7;i++) {
+    const date = new Date(monday);
+    date.setDate(monday.getDate()+i);
+    days.push(localDateKey(date));
+  }
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate()+6);
+  const range = `${monday.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})} – ${sunday.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}`;
+  document.getElementById("weekly-range-title").textContent = range;
+  const calculations = days.map(date => calculateActualLabor(date));
+  const notReady = calculations.find(item => !item.ready);
+  if (notReady) {
+    empty.hidden=false; results.hidden=true;
+    empty.querySelector("strong").textContent="Waiting for weekly data";
+    empty.querySelector("p").textContent=notReady.reason;
+    return;
+  }
+  const names=["Inventory / Stock","Packing","Picking","Receiving","Returns"];
+  const totals=new Map(names.map(name=>[name,{units:0,hours:0,unmatchedUnits:0}]));
+  let totalHours=0, unmatchedUnits=0, activeOrders=0, unsupportedUnits=0;
+  calculations.forEach(calc=>{
+    totalHours+=calc.totalHours;
+    unmatchedUnits+=calc.unmatchedUnits;
+    activeOrders+=calc.activeOrders;
+    unsupportedUnits+=calc.unsupportedChannelUnits||0;
+    calc.items.forEach(item=>{
+      const target=totals.get(item.department);
+      if(target){target.units+=item.units;target.hours+=item.hours;target.unmatchedUnits+=item.unmatchedUnits;}
+    });
+  });
+  empty.hidden=true; results.hidden=false;
+  document.getElementById("weekly-total-hours").textContent=totalHours.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById("weekly-order-count").textContent=activeOrders.toLocaleString();
+  document.getElementById("weekly-unmatched-units").textContent=unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById("weekly-workload-subtitle").textContent=`Workload with a Start Date from ${range}.`;
+  document.getElementById("weekly-calculation-note").textContent=`Calculated from all imported Sales Orders worksheets using client-specific UPH Goals. Picking uses Picked Units, Packing uses Packed Units, and Receiving/Returns plus Putaway use Total Units. Putaway is grouped under Inventory / Stock. ${unsupportedUnits.toLocaleString()} units remain outside the mapped labor calculations.`;
+  const deptBody=document.querySelector("#weekly-department-table tbody");
+  deptBody.replaceChildren();
+  names.forEach(name=>{
+    const item=totals.get(name),row=deptBody.insertRow();
+    [name,item.units.toLocaleString(undefined,{maximumFractionDigits:2}),item.hours.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),item.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2})].forEach(value=>row.insertCell().textContent=value);
+  });
+  const dailyBody=document.querySelector("#weekly-daily-table tbody");
+  dailyBody.replaceChildren();
+  calculations.forEach((calc,index)=>{
+    const byDept=new Map(calc.items.map(item=>[item.department,item]));
+    const row=dailyBody.insertRow();
+    const date=new Date(days[index]+"T12:00:00");
+    const values=[date.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}),...names.map(name=>(byDept.get(name)?.hours||0).toFixed(2)),calc.totalHours.toFixed(2)];
+    values.forEach(value=>row.insertCell().textContent=value);
+  });
+}
+const weeklyInput=document.getElementById("workload-week");
+if(weeklyInput){weeklyInput.value=currentIsoWeekValue();weeklyInput.addEventListener("change",renderWeeklyWorkload);}
+
 // Staff settings are stored locally in this browser, separate from imported workbooks.
 function normalizeStaffCounts(source){const out=Object.fromEntries(STAFF_DEPARTMENTS.map(d=>[d,{experienced:0,new:0}]));STAFF_DEPARTMENTS.forEach(d=>{const v=source?.[d];if(v&&typeof v==="object")out[d]={experienced:Math.max(0,numberValue(v.experienced??0)),new:Math.max(0,numberValue(v.new??0))};else if(v!==undefined&&v!==null&&v!=="")out[d].experienced=Math.max(0,numberValue(v));});return out;}
 function loadStaffSettings(){try{const saved=JSON.parse(localStorage.getItem(STAFF_STORAGE_KEY)||"null");if(saved&&typeof saved==="object"){const daily={};Object.entries(saved.daily||{}).forEach(([d,v])=>daily[d]=normalizeStaffCounts(v));staffSettings={general:normalizeStaffCounts(saved.general),daily,productiveHours:7.2,shiftHours:8,newEmployeeProductivity:Number.isFinite(Number(saved.newEmployeeProductivity))?Math.max(0,Math.min(100,Number(saved.newEmployeeProductivity))):50};}}catch(e){console.warn("Staff settings could not be restored:",e);}}
@@ -612,6 +697,7 @@ function updateDashboard() {
   }
   updateLaborAnalysis();
   updateDailyDashboard();
+  renderWeeklyWorkload();
 }
 
 function setImportMessage(card, message, isError = false) {
