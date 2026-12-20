@@ -316,6 +316,7 @@ function calculateActualLabor(workDate = null) {
       orderId: String(valueFrom(order, "Order ID")).trim(),
       startDate: dateKey(valueFrom(order, "Start Date")),
       clientId: String(client || "").trim(),
+      activity: department,
       units,
       slaDeadline: dateKey(valueFrom(order, slaField)),
       uph: rate || null,
@@ -525,7 +526,7 @@ function displayNumber(value,digits=2) {
   return Number(value||0).toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
 }
 function orderTypeOf(row) {
-  return String(valueFrom(row,"Sales Order Type","Order Type","Order Type Name","Channel","Sales Channel")||"Unclassified").trim();
+  return String(valueFrom(row,"Sales Order Type","Sale Order Type","Order Type","Order Type Name","SO Type","Channel","Sales Channel")||"Unclassified").trim();
 }
 function clientNameOf(row) {
   return String(valueFrom(row,"Client Name","Customer Name","Client","Client ID","Customer ID")||"Unknown client").trim();
@@ -617,7 +618,7 @@ function renderDataPage() {
     if(item.laborHours===null||item.laborHours===undefined)row.classList.add("has-unmatched");
     [
       item.orderId,orderTypeOf(source),clientNameOf(source),announcedDateOf(source),
-      item.department,item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
+      (item.activity||item.department),item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
       item.uph===null?"Missing":displayNumber(item.uph),item.laborHours===null?"—":displayNumber(item.laborHours),
       item.slaDeadline||"—",item.uph===null?"UPH missing":"Matched"
     ].forEach(value=>dataCell(row,value));
