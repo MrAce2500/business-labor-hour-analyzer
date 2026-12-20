@@ -27,6 +27,7 @@ const STAFF_DEPARTMENTS = ["Inventory / Stock", "Packing", "Picking", "Receiving
 const STAFF_STORAGE_KEY = "labor-intelligence-staff-v1";
 let staffSettings = { general: Object.fromEntries(STAFF_DEPARTMENTS.map(name => [name, { experienced: 0, new: 0 }])), daily: {}, productiveHours: 7.2, shiftHours: 8, newEmployeeProductivity: 50 };
 let activePreview = null;
+let dataPageNeedsRender = true;
 
 const DB_NAME = "labor-intelligence-imports";
 const DB_VERSION = 1;
@@ -147,6 +148,11 @@ function showPage(pageName) {
   });
   links.forEach(link => link.classList.toggle("active", link.dataset.pageLink === target));
   document.getElementById("page-title").textContent = ({imports:"Imports",weekly:"Weekly Workload",data:"Data",staff:"Staff"})[target] || "Dashboard";
+  if (target === "data" && dataPageNeedsRender) {
+    renderDataPage();
+    dataPageNeedsRender = false;
+  }
+  if (target === "weekly") renderWeeklyWorkload();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -170,7 +176,6 @@ window.addEventListener("hashchange", () => showPage(location.hash.slice(1) || "
 showPage(location.hash.slice(1) || "dashboard");
 loadStaffSettings();
 renderStaffPage();
-renderWeeklyWorkload();
 
 function normalizeHeader(value) {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -589,7 +594,7 @@ function renderDataPage() {
     return (!search||text.includes(search))&&(!chosenType||orderTypeOf(row)===chosenType);
   });
   orderBody.replaceChildren();
-  visible.forEach((source,index)=>{
+  renderedOrders.forEach((source,index)=>{
     const id=String(valueFrom(source,"Order ID")).trim();
     const labor=orderLabor.get(id)||{hoursByDept:{},unmatched:0,total:0};
     const row=orderBody.insertRow();
@@ -607,12 +612,16 @@ function renderDataPage() {
     ];
     values.forEach(value=>dataCell(row,value));
   });
-  document.getElementById("data-visible-count").textContent="Showing "+visible.length.toLocaleString()+" of "+sales.length.toLocaleString()+" orders.";
+  const orderRenderLimit = 250;
+  const renderedOrders = visible.slice(0, orderRenderLimit);
+  document.getElementById("data-visible-count").textContent="Showing "+Math.min(visible.length,orderRenderLimit).toLocaleString()+" of "+visible.length.toLocaleString()+" matching orders ("+sales.length.toLocaleString()+" total).";
   detailBody.replaceChildren();
-  const visibleIds=new Set(visible.map(row=>String(valueFrom(row,"Order ID")).trim()));
+  const visibleIds=new Set(renderedOrders.map(row=>String(valueFrom(row,"Order ID")).trim()));
   let detailCount=0;
-  calculation.orderLaborDetails.forEach(item=>{
-    if(!visibleIds.has(String(item.orderId||"").trim()))return;
+  const detailRenderLimit = 500;
+  calculation.orderLaborDetails.some(item=>{
+    if(!visibleIds.has(String(item.orderId||"").trim()))return false;
+    if(detailCount >= detailRenderLimit) return true;
     const source=sourceById.get(String(item.orderId||"").trim())||{};
     const row=detailBody.insertRow();
     if(item.laborHours===null||item.laborHours===undefined)row.classList.add("has-unmatched");
@@ -623,7 +632,9 @@ function renderDataPage() {
       item.slaDeadline||"—",item.uph===null?"UPH missing":"Matched"
     ].forEach(value=>dataCell(row,value));
     detailCount++;
+    return false;
   });
+  if(detailCount >= detailRenderLimit){const row=detailBody.insertRow();const cell=row.insertCell();cell.colSpan=10;cell.className="empty-state";cell.textContent="Showing the first "+detailRenderLimit.toLocaleString()+" activity rows. Narrow the order filter to inspect fewer orders.";}
   if(!detailCount){const row=detailBody.insertRow();const cell=row.insertCell();cell.colSpan=10;cell.className="empty-state";cell.textContent="No mapped labor activity found for the selected orders.";}
   const workbook=importedWorkbooks.salesOrders;
   const sheetName=workbook?.sheetNames?.find(name=>(workbook.sheets[name]||[]).length>0);
@@ -839,8 +850,8 @@ function updateDashboard() {
   }
   updateLaborAnalysis();
   updateDailyDashboard();
-  renderWeeklyWorkload();
-  renderDataPage();
+  // Heavy report pages are rendered only when opened.
+  dataPageNeedsRender = true;
 }
 
 function setImportMessage(card, message, isError = false) {
@@ -856,7 +867,8 @@ function renderPreview(importKey, sheetName) {
   const { headers, records } = inspectSheet(rows, importDefinitions[importKey].required);
   const table = document.getElementById("import-preview-table");
   document.getElementById("import-preview-title").textContent = `${importDefinitions[importKey].title} · ${sheetName}`;
-  document.getElementById("import-preview-caption").textContent = `Full worksheet preview · ${workbook.fileName}. Scroll to view all ${records.length.toLocaleString()} rows.`;
+  const previewLimit = 200;
+  document.getElementById("import-preview-caption").textContent = `Previewing first ${Math.min(records.length,previewLimit).toLocaleString()} of ${records.length.toLocaleString()} rows · ${workbook.fileName}. All rows remain available for calculations.`;
   document.getElementById("import-preview-count").textContent = `${records.length.toLocaleString()} records`;
   table.replaceChildren();
 
@@ -876,7 +888,7 @@ function renderPreview(importKey, sheetName) {
     headerRow.appendChild(th);
   });
   const tbody = table.createTBody();
-  records.forEach(record => {
+  records.slice(0, previewLimit).forEach(record => {
     const tr = tbody.insertRow();
     headers.forEach((_, index) => {
       const td = tr.insertCell();
