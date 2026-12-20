@@ -611,9 +611,12 @@ function renderDataPage() {
     return (!search||text.includes(search))&&(!chosenType||orderTypeOf(row)===chosenType);
   });
   const orderRenderLimit = 250;
-  const renderedOrders = visible.slice(0, orderRenderLimit);
+  let orderOffset = 0;
+  const renderedOrders = [];
   orderBody.replaceChildren();
-  renderedOrders.forEach((source,index)=>{
+  const appendOrderRows = () => {
+  const batch = visible.slice(orderOffset, orderOffset + orderRenderLimit);
+  batch.forEach((source,index)=>{
     const id=String(valueFrom(source,"Order ID")).trim();
     const labor=orderLabor.get(id)||{hoursByDept:{},unmatched:0,total:0};
     const row=orderBody.insertRow();
@@ -630,8 +633,16 @@ function renderDataPage() {
       (labor.unmatched||0).toLocaleString(undefined,{maximumFractionDigits:2})
     ];
     values.forEach(value=>dataCell(row,value));
+    renderedOrders.push(source);
   });
-  document.getElementById("data-visible-count").textContent="Showing "+Math.min(visible.length,orderRenderLimit).toLocaleString()+" of "+visible.length.toLocaleString()+" matching orders ("+sales.length.toLocaleString()+" total).";
+  orderOffset += batch.length;
+  document.getElementById("data-visible-count").textContent="Showing "+renderedOrders.length.toLocaleString()+" of "+visible.length.toLocaleString()+" matching orders ("+sales.length.toLocaleString()+" total).";
+  };
+  appendOrderRows();
+  const orderWrap = document.querySelector("#data-orders-table").closest(".data-table-wrap");
+  if (orderWrap) orderWrap.onscroll = () => {
+    if (orderWrap.scrollTop + orderWrap.clientHeight >= orderWrap.scrollHeight - 120 && orderOffset < visible.length) appendOrderRows();
+  }
   detailBody.replaceChildren();
   const visibleIds=new Set(renderedOrders.map(row=>String(valueFrom(row,"Order ID")).trim()));
   let detailCount=0;
@@ -651,7 +662,6 @@ function renderDataPage() {
     detailCount++;
     return false;
   });
-  if(detailCount >= detailRenderLimit){const row=detailBody.insertRow();const cell=row.insertCell();cell.colSpan=10;cell.className="empty-state";cell.textContent="Showing the first "+detailRenderLimit.toLocaleString()+" activity rows. Narrow the order filter to inspect fewer orders.";}
   if(!detailCount){const row=detailBody.insertRow();const cell=row.insertCell();cell.colSpan=10;cell.className="empty-state";cell.textContent="No mapped labor activity found for the selected orders.";}
   const workbook=importedWorkbooks.salesOrders;
   const sheetName=workbook?.sheetNames?.find(name=>(workbook.sheets[name]||[]).length>0);
@@ -662,11 +672,21 @@ function renderDataPage() {
     const head=sourceTable.createTHead().insertRow();
     headers.forEach(label=>{const th=document.createElement("th");th.textContent=label||"(blank header)";head.appendChild(th);});
     const body=sourceTable.createTBody();
-    rawRows.slice(1,201).forEach(values=>{
-      if(!values.some(value=>value!==null&&value!==""))return;
-      const row=body.insertRow();
-      headers.forEach((_,i)=>dataCell(row,values[i]??""));
-    });
+    let sourceOffset = 1;
+    const appendSourceRows = () => {
+      const end = Math.min(rawRows.length, sourceOffset + 200);
+      for (; sourceOffset < end; sourceOffset++) {
+        const values = rawRows[sourceOffset];
+        if(!values.some(value=>value!==null&&value!==""))continue;
+        const row=body.insertRow();
+        headers.forEach((_,i)=>dataCell(row,values[i]??""));
+      }
+    };
+    appendSourceRows();
+    const sourceWrap = sourceTable.closest(".data-table-wrap");
+    if(sourceWrap) sourceWrap.onscroll = () => {
+      if(sourceWrap.scrollTop + sourceWrap.clientHeight >= sourceWrap.scrollHeight - 120 && sourceOffset < rawRows.length) appendSourceRows();
+    }
   }else{
     const row=sourceTable.insertRow();const cell=row.insertCell();cell.className="empty-state";cell.textContent="No source columns found.";
   }
@@ -886,8 +906,9 @@ function renderPreview(importKey, sheetName) {
   const { headers, records } = inspectSheet(rows, importDefinitions[importKey].required);
   const table = document.getElementById("import-preview-table");
   document.getElementById("import-preview-title").textContent = `${importDefinitions[importKey].title} · ${sheetName}`;
-  const previewLimit = 200;
-  document.getElementById("import-preview-caption").textContent = `Previewing first ${Math.min(records.length,previewLimit).toLocaleString()} of ${records.length.toLocaleString()} rows · ${workbook.fileName}. All rows remain available for calculations.`;
+  const previewBatchSize = 200;
+  let previewOffset = 0;
+  document.getElementById("import-preview-caption").textContent = `Showing rows as you scroll · ${records.length.toLocaleString()} total rows · ${workbook.fileName}. All rows remain available for calculations.`;
   document.getElementById("import-preview-count").textContent = `${records.length.toLocaleString()} records`;
   table.replaceChildren();
 
@@ -907,13 +928,24 @@ function renderPreview(importKey, sheetName) {
     headerRow.appendChild(th);
   });
   const tbody = table.createTBody();
-  records.slice(0, previewLimit).forEach(record => {
-    const tr = tbody.insertRow();
-    headers.forEach((_, index) => {
-      const td = tr.insertCell();
-      td.textContent = String(record[index] ?? "");
-    });
-  });
+  const previewWrap = table.closest(".table-wrap");
+  const appendPreviewRows = () => {
+    const end = Math.min(records.length, previewOffset + previewBatchSize);
+    for (; previewOffset < end; previewOffset++) {
+      const record = records[previewOffset];
+      const tr = tbody.insertRow();
+      headers.forEach((_, index) => {
+        const td = tr.insertCell();
+        td.textContent = String(record[index] ?? "");
+      });
+    }
+  };
+  appendPreviewRows();
+  if (previewWrap) {
+    previewWrap.onscroll = () => {
+      if (previewWrap.scrollTop + previewWrap.clientHeight >= previewWrap.scrollHeight - 100) appendPreviewRows();
+    };
+  }
   if (!records.length) {
     const row = tbody.insertRow();
     const cell = row.insertCell();
