@@ -8,7 +8,7 @@
   <title>Labor Intelligence</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=staff-capacity-4" defer></script>
+  <script src="app.js?v=weekly-workload-1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -20,7 +20,7 @@
       <div class="workspace-label">WORKSPACE</div>
       <nav aria-label="Main navigation">
         <a class="nav-link active" href="#dashboard" data-page-link="dashboard"><span>▦</span> Dashboard</a>
-        <a class="nav-link" href="#general" data-page-link="general"><span>▤</span> General</a>
+        <a class="nav-link" href="#weekly" data-page-link="weekly"><span>▤</span> Weekly Workload</a>
         <a class="nav-link" href="#staff" data-page-link="staff"><span>♙</span> Staff</a>
         <a class="nav-link" href="#imports" data-page-link="imports"><span>⇧</span> Imports</a>
       </nav></aside>
@@ -72,33 +72,30 @@
         </section>
       </section>
 
-      <section class="page" id="page-general" data-page="general"><section class="dashboard-analysis-top">
-          <article class="panel analysis-panel">
-            <div class="panel-heading">
-              <div><span class="section-kicker">LABOR ANALYSIS</span><h3>Actual labor by department</h3><p>Calculated from imported Sales Orders and client-specific UPH Goals.</p></div>
-              <span class="panel-icon">▥</span>
+      <section class="page" id="page-weekly" data-page="weekly" hidden>
+        <div class="page-intro"><span class="section-kicker">WORKLOAD REPORT</span><h2>Weekly Workload</h2><p>See how much labor is represented by orders with a Start Date in the selected week. This report shows workload only, not staffing or daily assignments.</p></div>
+        <section class="panel daily-filter-panel">
+          <label class="daily-date-label" for="workload-week">SELECT WEEK</label>
+          <input id="workload-week" type="week">
+          <p>Weeks run Monday through Sunday. Workload is grouped by Sales Orders Start Date.</p>
+        </section>
+        <section class="panel analysis-panel">
+          <div class="panel-heading"><div><span class="section-kicker">WEEKLY OVERVIEW</span><h3 id="weekly-range-title">Selected week</h3><p id="weekly-workload-subtitle">Calculated from imported Sales Orders and UPH Goals.</p></div><span class="panel-icon">▥</span></div>
+          <div class="analysis-empty" id="weekly-workload-empty"><strong>Waiting for weekly data</strong><p>Import Sales Orders and UPH Values to calculate weekly workload.</p></div>
+          <div class="analysis-results" id="weekly-workload-results" hidden>
+            <div class="analysis-summary-grid">
+              <div class="analysis-stat"><span>TOTAL LABOR HOURS</span><strong id="weekly-total-hours">—</strong><small>Matched labor hours across all departments</small></div>
+              <div class="analysis-stat"><span>ORDERS WITH ACTIVITY</span><strong id="weekly-order-count">—</strong><small>Orders with picked or packed units</small></div>
+              <div class="analysis-stat"><span>UNMATCHED UNITS</span><strong id="weekly-unmatched-units">—</strong><small>Units without a matching client/department UPH</small></div>
             </div>
-            <div class="analysis-empty" id="analysis-empty">
-              <strong>Waiting for actual data</strong>
-              <p>Import Sales Orders and UPH Values to calculate actual picking and packing labor hours.</p>
-            </div>
-            <div class="analysis-results" id="analysis-results" hidden>
-              <div class="analysis-summary-grid">
-                <div class="analysis-stat"><span>TOTAL CALCULATED LABOR</span><strong id="actual-total-hours">—</strong><small>Hours with matching UPH rates</small></div>
-                <div class="analysis-stat"><span>ORDERS WITH ACTIVITY</span><strong id="actual-order-count">—</strong><small>Orders with picked or packed units</small></div>
-                <div class="analysis-stat"><span>UNMATCHED UNITS</span><strong id="actual-unmatched-units">—</strong><small>Units missing a client/department UPH</small></div>
-              </div>
-              <p class="analysis-calculation-note" id="analysis-calculation-note">Actual volume × client-specific UPH standards.</p>
-              <div class="analysis-table-wrap">
-                <table class="analysis-table" id="actual-labor-table">
-                  <thead><tr><th>Department</th><th>Units</th><th>Effective UPH</th><th>Labor Hours</th><th>Unmatched Units</th><th>Status</th></tr></thead>
-                  <tbody><tr><td colspan="5">Import source workbooks to calculate labor.</td></tr></tbody>
-                </table>
-              </div>
-            </div>
-          </article>
-        </section></section>
-
+            <p class="analysis-calculation-note" id="weekly-calculation-note"></p>
+            <h3 class="weekly-table-heading">Workload by department</h3>
+            <div class="analysis-table-wrap"><table class="analysis-table" id="weekly-department-table"><thead><tr><th>Department</th><th>Units</th><th>Labor Hours</th><th>Unmatched Units</th></tr></thead><tbody></tbody></table></div>
+            <h3 class="weekly-table-heading">Daily workload breakdown</h3>
+            <div class="analysis-table-wrap"><table class="analysis-table" id="weekly-daily-table"><thead><tr><th>Day</th><th>Inventory / Stock</th><th>Packing</th><th>Picking</th><th>Receiving</th><th>Returns</th><th>Total Hours</th></tr></thead><tbody></tbody></table></div>
+          </div>
+        </section>
+      </section>
 
       <section class="page" id="page-staff" data-page="staff" hidden>
         <div class="page-intro"><span class="section-kicker">WORKFORCE CAPACITY</span><h2>Staff</h2><p>Track experienced and new employees by department. Daily entries override the general baseline.</p></div><div class="schedule-summary" id="staff-capacity-summary" aria-live="polite"></div>
