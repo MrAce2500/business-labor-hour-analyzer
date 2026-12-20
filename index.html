@@ -8,7 +8,7 @@
   <title>Labor Intelligence</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=weekly-workload-1" defer></script>
+  <script src="app.js?v=data-register-1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -21,6 +21,7 @@
       <nav aria-label="Main navigation">
         <a class="nav-link active" href="#dashboard" data-page-link="dashboard"><span>▦</span> Dashboard</a>
         <a class="nav-link" href="#weekly" data-page-link="weekly"><span>▤</span> Weekly Workload</a>
+        <a class="nav-link" href="#data" data-page-link="data"><span>▦</span> Data</a>
         <a class="nav-link" href="#staff" data-page-link="staff"><span>♙</span> Staff</a>
         <a class="nav-link" href="#imports" data-page-link="imports"><span>⇧</span> Imports</a>
       </nav></aside>
@@ -94,6 +95,37 @@
             <h3 class="weekly-table-heading">Daily workload breakdown</h3>
             <div class="analysis-table-wrap"><table class="analysis-table" id="weekly-daily-table"><thead><tr><th>Day</th><th>Inventory / Stock</th><th>Packing</th><th>Picking</th><th>Receiving</th><th>Returns</th><th>Total Hours</th></tr></thead><tbody></tbody></table></div>
           </div>
+        </section>
+      </section>
+
+      <section class="page" id="page-data" data-page="data" hidden>
+        <div class="page-intro"><span class="section-kicker">ORDER-LEVEL INTELLIGENCE</span><h2>Data</h2><p>Explore imported sales orders alongside calculated labor requirements. The tables use all Sales Orders worksheets and client-specific UPH Goals.</p></div>
+        <section class="analysis-summary-grid data-summary-grid">
+          <div class="analysis-stat"><span>SALES ORDERS</span><strong id="data-order-count">—</strong><small>Unique order records</small></div>
+          <div class="analysis-stat"><span>TOTAL VOLUME</span><strong id="data-total-volume">—</strong><small>Total units on source orders</small></div>
+          <div class="analysis-stat"><span>CALCULATED LABOR</span><strong id="data-total-hours">—</strong><small>Hours with matched UPH Goals</small></div>
+          <div class="analysis-stat"><span>UNMATCHED UNITS</span><strong id="data-unmatched-units">—</strong><small>Units without a matching UPH rate</small></div>
+        </section>
+        <section class="panel data-panel">
+          <div class="panel-heading"><div><span class="section-kicker">ORDER REGISTER</span><h3>Sales orders & required labor</h3><p>One row per order, with workload calculated by activity and consolidated department.</p></div><span class="panel-icon">▦</span></div>
+          <div class="data-controls">
+            <label class="data-search-label">SEARCH ORDERS<input id="data-search" type="search" placeholder="Order ID, client, type, status…"></label>
+            <label class="data-filter-label">ORDER TYPE<select id="data-type-filter"><option value="">All order types</option></select></label>
+            <button class="dashboard-action data-export-button" id="data-export" type="button">Export CSV</button>
+          </div>
+          <p class="analysis-calculation-note" id="data-table-note">Labor hours = units ÷ client/department UPH Goal. Unmatched work is shown separately and excluded from calculated labor totals.</p>
+          <div class="analysis-table-wrap data-table-wrap"><table class="analysis-table data-table" id="data-orders-table"><thead><tr>
+            <th>Order ID</th><th>Sales Order Type</th><th>Client Name</th><th>Date Announced</th><th>Start Date</th><th>Status</th><th>Volume</th><th>Picked Units</th><th>Packed Units</th><th>Picking Hrs</th><th>Packing Hrs</th><th>Inventory / Stock Hrs</th><th>Receiving Hrs</th><th>Returns Hrs</th><th>Total Labor Hrs</th><th>Unmatched Units</th>
+          </tr></thead><tbody><tr><td colspan="16" class="empty-state">Import Sales Orders and UPH Values to populate this table.</td></tr></tbody></table></div>
+          <p class="data-row-count" id="data-visible-count"></p>
+        </section>
+        <section class="panel data-panel">
+          <div class="panel-heading"><div><span class="section-kicker">LABOR MATH</span><h3>Underlying calculation detail</h3><p>Each row is an individual labor activity applied to an order, with its units, UPH rate, and calculated hours.</p></div><span class="panel-icon">∑</span></div>
+          <div class="analysis-table-wrap data-table-wrap"><table class="analysis-table data-table" id="data-calculations-table"><thead><tr><th>Order ID</th><th>Sales Order Type</th><th>Client Name</th><th>Date Announced</th><th>Activity / Department</th><th>Units</th><th>UPH Goal</th><th>Labor Hours</th><th>SLA Deadline</th><th>Rate Status</th></tr></thead><tbody><tr><td colspan="10" class="empty-state">Detailed calculations will appear here after the source workbooks are imported.</td></tr></tbody></table></div>
+        </section>
+        <section class="panel data-panel">
+          <div class="panel-heading"><div><span class="section-kicker">SOURCE DATA</span><h3>Original Sales Order fields</h3><p>All columns from the first imported Sales Orders worksheet, retained for reference.</p></div><span class="panel-icon">≡</span></div>
+          <div class="analysis-table-wrap data-table-wrap"><table class="analysis-table data-table" id="data-source-table"><tbody><tr><td class="empty-state">Import Sales Orders to inspect the original source fields.</td></tr></tbody></table></div>
         </section>
       </section>
 
