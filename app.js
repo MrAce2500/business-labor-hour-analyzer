@@ -32,6 +32,18 @@ function invalidateAnalysisCaches() {
 }
 const STAFF_DEPARTMENTS = ["Inventory / Stock", "Packing", "Picking", "Receiving", "Returns"];
 const STAFF_STORAGE_KEY = "labor-intelligence-staff-v1";
+const SLA_STORAGE_KEY = "labor-intelligence-sla-v1";
+const DEFAULT_SLA_SETTINGS = [
+  { department:"Ecom", type:"cutoff", before:0, after:1, cutoff:"2:00 PM" },
+  { department:"Web", type:"cutoff", before:0, after:1, cutoff:"2:00 PM" },
+  { department:"Dropship", type:"fixed", days:1 },
+  { department:"Returns", type:"fixed", days:2 },
+  { department:"Receiving", type:"fixed", days:2 },
+  { department:"Wholesale", type:"fixed", days:2 },
+  { department:"Wholesale+VAS", type:"fixed", days:3 },
+  { department:"VAS", type:"fixed", days:1 }
+];
+let slaSettings = DEFAULT_SLA_SETTINGS.map(item => ({...item}));
 let staffSettings = { general: Object.fromEntries(STAFF_DEPARTMENTS.map(name => [name, { experienced: 0, new: 0 }])), daily: {}, productiveHours: 7.2, shiftHours: 8, newEmployeeProductivity: 50, availabilityBaseline: 75 };
 let activePreview = null;
 let dataPageNeedsRender = true;
@@ -155,7 +167,7 @@ function showPage(pageName) {
     page.classList.toggle("active-page", active);
   });
   links.forEach(link => link.classList.toggle("active", link.dataset.pageLink === target));
-  document.getElementById("page-title").textContent = ({imports:"Imports",weekly:"Weekly Workload",data:"Data",staff:"Staff"})[target] || "Dashboard";
+  document.getElementById("page-title").textContent = ({imports:"Imports",weekly:"Weekly Workload",data:"Data",staff:"Staff",sla:"SLA Information"})[target] || "Dashboard";
   if (target === "data" && dataPageNeedsRender) {
     renderDataPage();
     dataPageNeedsRender = false;
@@ -185,6 +197,83 @@ history.replaceState(null, "", `${location.pathname}${location.search}#dashboard
 showPage("dashboard");
 loadStaffSettings();
 renderStaffPage();
+loadSlaSettings();
+renderSlaPage();
+
+
+function loadSlaSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SLA_STORAGE_KEY) || "null");
+    if (!Array.isArray(saved)) return;
+    const byName = new Map(saved.map(item => [String(item.department || "").toLowerCase(), item]));
+    slaSettings = DEFAULT_SLA_SETTINGS.map(defaultItem => {
+      const item = byName.get(defaultItem.department.toLowerCase());
+      if (!item) return {...defaultItem};
+      if (defaultItem.type === "cutoff") return {
+        ...defaultItem,
+        before: Math.max(0, numberValue(item.before)),
+        after: Math.max(0, numberValue(item.after))
+      };
+      return {...defaultItem, days: Math.max(0, numberValue(item.days))};
+    });
+  } catch (error) {
+    console.warn("SLA settings could not be restored:", error);
+    slaSettings = DEFAULT_SLA_SETTINGS.map(item => ({...item}));
+  }
+}
+function saveSlaSettings() {
+  localStorage.setItem(SLA_STORAGE_KEY, JSON.stringify(slaSettings));
+  const status = document.getElementById("sla-save-status");
+  if (status) status.textContent = "Changes saved in this browser.";
+}
+function renderSlaPage() {
+  const body = document.getElementById("sla-settings-rows");
+  if (!body) return;
+  body.replaceChildren();
+  slaSettings.forEach((item, index) => {
+    const row = body.insertRow();
+    row.insertCell().textContent = item.department;
+    const valueCell = row.insertCell();
+    if (item.type === "cutoff") {
+      const wrapper = document.createElement("div");
+      wrapper.className = "sla-cutoff-inputs";
+      [["before","Before 2:00 PM"],["after","At/after 2:00 PM"]].forEach(([key,label]) => {
+        const group = document.createElement("label");
+        group.textContent = label;
+        const input = document.createElement("input");
+        input.type = "number"; input.min = "0"; input.step = "1";
+        input.value = item[key]; input.setAttribute("aria-label", item.department + " " + label + " SLA days");
+        input.addEventListener("change", () => {
+          slaSettings[index][key] = Math.max(0, Math.floor(numberValue(input.value)));
+          input.value = slaSettings[index][key];
+          saveSlaSettings();
+        });
+        group.append(input); wrapper.append(group);
+      });
+      valueCell.append(wrapper);
+      row.insertCell().textContent = "0 days if announced before 2:00 PM; 1 day at/after 2:00 PM.";
+    } else {
+      const input = document.createElement("input");
+      input.className = "sla-days-input";
+      input.type = "number"; input.min = "0"; input.step = "1"; input.value = item.days;
+      input.setAttribute("aria-label", item.department + " SLA days");
+      input.addEventListener("change", () => {
+        slaSettings[index].days = Math.max(0, Math.floor(numberValue(input.value)));
+        input.value = slaSettings[index].days;
+        saveSlaSettings();
+      });
+      valueCell.append(input);
+      row.insertCell().textContent = item.days + (item.days === 1 ? " calendar day" : " calendar days");
+    }
+  });
+}
+document.getElementById("sla-reset-defaults")?.addEventListener("click", () => {
+  slaSettings = DEFAULT_SLA_SETTINGS.map(item => ({...item}));
+  saveSlaSettings();
+  renderSlaPage();
+  const status = document.getElementById("sla-save-status");
+  if (status) status.textContent = "Default SLA values restored and saved in this browser.";
+});
 
 function normalizeHeader(value) {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
