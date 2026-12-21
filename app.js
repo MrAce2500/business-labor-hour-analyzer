@@ -523,7 +523,7 @@ function updateDailyDashboard() {
 
 
 function isoWeekStart(weekValue) {
-  const match = String(weekValue || "").match(/^(\\d{4})-W(\\d{2})$/);
+  const match = String(weekValue || "").match(/^(\d{4})-W(\d{2})$/);
   if (!match) return "";
   const year = Number(match[1]), week = Number(match[2]);
   const jan4 = new Date(year, 0, 4);
