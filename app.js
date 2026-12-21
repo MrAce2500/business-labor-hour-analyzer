@@ -725,12 +725,17 @@ function renderWeeklyWorkload() {
   sunday.setDate(monday.getDate()+6);
   const range = `${monday.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})} – ${sunday.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}`;
   document.getElementById("weekly-range-title").textContent = range;
+  const salesRows = allWorkbookRowsAsObjects("salesOrders");
+  const uphRows = allWorkbookRowsAsObjects("uphValues");
   const calculations = days.map(date => calculateActualLabor(date));
   const notReady = calculations.find(item => !item.ready);
   if (notReady) {
     empty.hidden=false; results.hidden=true;
-    empty.querySelector("strong").textContent="Waiting for weekly data";
-    empty.querySelector("p").textContent=notReady.reason;
+    empty.querySelector("strong").textContent="Weekly calculation is missing source data";
+    const salesFile = importedWorkbooks.salesOrders?.fileName || "not loaded";
+    const uphFile = importedWorkbooks.uphValues?.fileName || "not loaded";
+    empty.querySelector("p").textContent =
+      `Sales Orders: ${salesRows.length.toLocaleString()} rows (${salesFile}) · UPH Values: ${uphRows.length.toLocaleString()} rows (${uphFile}). ${notReady.reason}`;
     return;
   }
   const names=["Inventory / Stock","Packing","Picking","Receiving","Returns"];
@@ -913,7 +918,7 @@ function updateDashboard() {
   updateDailyDashboard();
   // Keep the weekly report in sync when imports finish restoring or change
   // while the user is already viewing the Weekly Workload page.
-  if (!document.getElementById("page-weekly")?.hidden) renderWeeklyWorkload();
+  renderWeeklyWorkload();
   // Heavy report pages are rendered only when opened.
   dataPageNeedsRender = true;
 }
