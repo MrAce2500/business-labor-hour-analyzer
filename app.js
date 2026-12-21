@@ -357,7 +357,7 @@ function calculateActualLabor(workDate = null) {
     const channel = channelCategory(valueFrom(row, "Channel"));
     const picked = numberValue(valueFrom(row, "Picked Units"));
     const packed = numberValue(valueFrom(row, "Packed Units"));
-    if (picked > 0 || packed > 0) activeOrders += 1;
+    if (picked > 0 || packed > 0 || ((channel === "Returns Web" || channel === "Returns Wholesale" || channel === "Receiving") && numberValue(valueFrom(row, "Total Units")) > 0)) activeOrders += 1;
     if (channel === "Retail" || channel === "Web" || channel === "Wholesale" || channel === "Wholesale+VAS") {
       const pickPackChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
       addWork(`Picking ${pickPackChannel}`, client, picked, row, "SLA Pick");
