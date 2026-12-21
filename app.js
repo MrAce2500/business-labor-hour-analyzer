@@ -768,8 +768,26 @@ function renderWeeklyWorkload() {
     values.forEach(value=>row.insertCell().textContent=value);
   });
 }
+function isoWeekValueForDate(dateValue) {
+  if (!dateValue) return currentIsoWeekValue();
+  const parts = dateValue.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(value => !Number.isFinite(value))) return currentIsoWeekValue();
+  const day = new Date(parts[0], parts[1]-1, parts[2], 12);
+  day.setDate(day.getDate() + 4 - (day.getDay() || 7));
+  const yearStart = new Date(day.getFullYear(),0,1,12);
+  const week = Math.ceil((((day-yearStart)/86400000)+1)/7);
+  return `${day.getFullYear()}-W${String(week).padStart(2,"0")}`;
+}
 const weeklyInput=document.getElementById("workload-week");
-if(weeklyInput){weeklyInput.value=currentIsoWeekValue();weeklyInput.addEventListener("change",renderWeeklyWorkload);}
+if(weeklyInput){
+  weeklyInput.value=isoWeekValueForDate(dailyDateInput?.value);
+  weeklyInput.addEventListener("change",renderWeeklyWorkload);
+}
+dailyDateInput?.addEventListener("change", () => {
+  if (!weeklyInput) return;
+  weeklyInput.value=isoWeekValueForDate(dailyDateInput.value);
+  renderWeeklyWorkload();
+});
 
 // Staff settings are stored locally in this browser, separate from imported workbooks.
 function normalizeStaffCounts(source){const out=Object.fromEntries(STAFF_DEPARTMENTS.map(d=>[d,{experienced:0,new:0}]));STAFF_DEPARTMENTS.forEach(d=>{const v=source?.[d];if(v&&typeof v==="object")out[d]={experienced:Math.max(0,numberValue(v.experienced??0)),new:Math.max(0,numberValue(v.new??0))};else if(v!==undefined&&v!==null&&v!=="")out[d].experienced=Math.max(0,numberValue(v));});return out;}
