@@ -1121,7 +1121,7 @@ function renderDailySchedule(date) {
     ? " Data needing attention: " + plan.reasons.slice(0,6).join(" ") 
     : "";
   note.textContent =
-    "Picking and Packing are scheduled between Start Date and their SLA deadlines. The optimizer prioritizes weekdays, then balances work toward the least-utilized eligible days. " +
+    "Summary metrics above cover the full loaded order plan; the table shows allocations for the selected date. Picking and Packing are scheduled between Start Date and their SLA deadlines. The optimizer prioritizes weekdays, then balances work toward the least-utilized eligible days. " +
     fixedDateText + weekendText + issueText +
     (plan.unscheduled > 0.01
       ? " " + plan.unscheduled.toFixed(2) + " labor hours could not be placed within the available capacity and date constraints."
