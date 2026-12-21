@@ -160,7 +160,7 @@ function showPage(pageName) {
     renderDataPage();
     dataPageNeedsRender = false;
   }
-  if (target === "weekly") renderWeeklyWorkload();
+  if (target === "weekly") { syncWeeklyWeekFromDashboard(); renderWeeklyWorkload(); }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -779,13 +779,16 @@ function isoWeekValueForDate(dateValue) {
   return `${day.getFullYear()}-W${String(week).padStart(2,"0")}`;
 }
 const weeklyInput=document.getElementById("workload-week");
-if(weeklyInput){
+function syncWeeklyWeekFromDashboard() {
+  if (!weeklyInput) return;
   weeklyInput.value=isoWeekValueForDate(dailyDateInput?.value);
+}
+if(weeklyInput){
+  syncWeeklyWeekFromDashboard();
   weeklyInput.addEventListener("change",renderWeeklyWorkload);
 }
 dailyDateInput?.addEventListener("change", () => {
-  if (!weeklyInput) return;
-  weeklyInput.value=isoWeekValueForDate(dailyDateInput.value);
+  syncWeeklyWeekFromDashboard();
   renderWeeklyWorkload();
 });
 
