@@ -308,7 +308,9 @@ function calculateActualLabor(workDate = null) {
   if (laborCalculationCache.has(cacheKey)) return laborCalculationCache.get(cacheKey);
   const allSalesRows = allWorkbookRowsAsObjects("salesOrders");
   const uphRows = allWorkbookRowsAsObjects("uphValues");
-  if (!allSalesRows.length || !uphRows.length) return { ready: false, reason: "Import Sales Orders and UPH Values to calculate actual labor." };
+  if (!allSalesRows.length) return { ready: false, reason: "Sales Orders workbook is not loaded or contains no readable data rows. Weekly workload cannot be counted without Sales Orders." };
+  // Sales Orders alone are enough to show order counts and units. If UPH Values
+  // are missing, show workload with labor hours marked as unknown.
   const salesRows = workDate ? allSalesRows.filter(row => dateKey(valueFrom(row, "Start Date")) === workDate) : allSalesRows;
 
   const uphByClientDepartment = new Map();
@@ -752,11 +754,11 @@ function renderWeeklyWorkload() {
     });
   });
   empty.hidden=true; results.hidden=false;
-  document.getElementById("weekly-total-hours").textContent=totalHours.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById("weekly-total-hours").textContent=uphRows.length ? totalHours.toLocaleString(undefined,{maximumFractionDigits:2}) : "—";
   document.getElementById("weekly-order-count").textContent=activeOrders.toLocaleString();
-  document.getElementById("weekly-unmatched-units").textContent=unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById("weekly-unmatched-units").textContent=uphRows.length ? unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2}) : "UPH missing";
   document.getElementById("weekly-workload-subtitle").textContent=`Workload with a Start Date from ${range}.`;
-  document.getElementById("weekly-calculation-note").textContent=`Calculated from all imported Sales Orders worksheets using client-specific UPH Goals. Picking uses Picked Units, Packing uses Packed Units, and Receiving/Returns plus Putaway use Total Units. Putaway is grouped under Inventory / Stock. ${unsupportedUnits.toLocaleString()} units remain outside the mapped labor calculations.`;
+  document.getElementById("weekly-calculation-note").textContent=(uphRows.length ? "Labor hours use matched client-specific UPH Goals. " : "UPH Values are not available, so order volume is shown but labor hours cannot yet be calculated. ") + `Picking uses Picked Units, Packing uses Packed Units, and Receiving/Returns plus Putaway use Total Units. Putaway is grouped under Inventory / Stock. ${unsupportedUnits.toLocaleString()} units remain outside the mapped labor calculations.`;
   const deptBody=document.querySelector("#weekly-department-table tbody");
   deptBody.replaceChildren();
   names.forEach(name=>{
