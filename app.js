@@ -432,6 +432,81 @@ function calculateActualLabor(workDate = null) {
   return result;
 }
 
+function calculateForecastLabor(workDate) {
+  const forecastRows = allWorkbookRowsAsObjects("forecastVolume");
+  const uphRows = allWorkbookRowsAsObjects("uphValues");
+  const hours = new Map(STAFF_DEPARTMENTS.map(name => [name, 0]));
+  let unmatchedUnits = 0;
+  if (!forecastRows.length) return { ready: false, hours, unmatchedUnits, rows: 0 };
+  const rates = new Map();
+  uphRows.forEach(row => {
+    const client = String(valueFrom(row, "Client ID")).trim().toLowerCase();
+    const department = String(valueFrom(row, "Department")).trim().toLowerCase();
+    const rate = numberValue(valueFrom(row, "UPH Goal"));
+    if (client && department && rate > 0 && !rates.has(client + "|" + department)) rates.set(client + "|" + department, rate);
+  });
+  const add = (client, activity, units, category) => {
+    if (!(units > 0)) return;
+    const rate = rates.get(client.toLowerCase() + "|" + activity.toLowerCase());
+    if (rate) hours.set(category, (hours.get(category) || 0) + units / rate);
+    else unmatchedUnits += units;
+  };
+  forecastRows.forEach(row => {
+    if (dateKey(valueFrom(row, "Date", "Forecast Date")) !== workDate) return;
+    const client = String(valueFrom(row, "Client ID")).trim();
+    const channel = channelCategory(valueFrom(row, "Channel", "Business Unit", "Sales Channel"));
+    const units = numberValue(valueFrom(row, "Volume (Units)", "Volume", "Forecast Volume", "Units"));
+    if (!(units > 0)) return;
+    if (["Retail", "Web", "Wholesale", "Wholesale+VAS"].includes(channel)) {
+      const name = channel === "Wholesale+VAS" ? "Wholesale" : channel;
+      add(client, "Picking " + name, units, "Picking");
+      add(client, "Packing " + name, units, "Packing");
+    } else if (channel === "Receiving") {
+      add(client, "Receiving", units, "Receiving");
+      add(client, "Putaway Receiving", units, "Inventory / Stock");
+    } else if (channel === "Returns Web" || channel === "Returns Wholesale") {
+      add(client, channel, units, "Returns");
+      add(client, "Putaway Returns", units, "Inventory / Stock");
+    } else {
+      unmatchedUnits += units;
+    }
+  });
+  return { ready: true, hours, unmatchedUnits, rows: forecastRows.length };
+}
+
+function renderLaborHoursChart(containerId, categories, series, description) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const width = 960, height = 350, left = 62, right = 22, top = 18, bottom = 76;
+  const plotW = width - left - right, plotH = height - top - bottom;
+  const values = series.flatMap(item => item.values);
+  const maxValue = Math.max(1, ...values);
+  const step = maxValue / 4;
+  const roundedMax = Math.ceil(maxValue / step) * step;
+  const y = value => top + plotH - (value / roundedMax) * plotH;
+  const groupW = plotW / Math.max(1, categories.length);
+  const barW = Math.min(34, groupW / (series.length + 1));
+  let svg = `<svg class="labor-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${description}">`;
+  for (let tick = 0; tick <= 4; tick++) {
+    const value = roundedMax * tick / 4, yy = y(value);
+    svg += `<line class="labor-chart-grid" x1="${left}" y1="${yy}" x2="${width-right}" y2="${yy}"></line><text class="labor-chart-tick" x="${left-10}" y="${yy+4}" text-anchor="end">${value.toFixed(value < 10 ? 1 : 0)}</text>`;
+  }
+  svg += `<text class="labor-chart-axis-title" transform="translate(16 ${top+plotH/2}) rotate(-90)" text-anchor="middle">Labor hours</text>`;
+  categories.forEach((category, index) => {
+    const center = left + groupW * (index + .5);
+    series.forEach((item, seriesIndex) => {
+      const value = Number(item.values[index] || 0);
+      const barHeight = Math.max(0, (value / roundedMax) * plotH);
+      const x = center + (seriesIndex - (series.length - 1) / 2) * (barW + 5) - barW / 2;
+      svg += `<rect class="labor-chart-bar ${item.className}" x="${x}" y="${y(value)}" width="${barW}" height="${barHeight}" rx="4"><title>${category}: ${item.label} ${value.toFixed(2)} hours</title></rect>`;
+    });
+    svg += `<text class="labor-chart-category" x="${center}" y="${top+plotH+25}" text-anchor="middle">${category}</text>`;
+  });
+  svg += "</svg>";
+  const legend = series.map(item => `<span class="labor-chart-legend-item"><i class="labor-chart-swatch ${item.className}"></i>${item.label}</span>`).join("");
+  container.innerHTML = `<div class="labor-chart-legend">${legend}</div>${svg}`;
+}
+
 function renderDepartmentSummaryTable(tableSelector, calculation) {
   const body = document.querySelector(`${tableSelector} tbody`);
   if (!body) return;
@@ -517,6 +592,17 @@ function updateDailyDashboard() {
   document.getElementById("daily-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("daily-calculation-note").textContent =
     `${calculation.salesCount.toLocaleString()} orders have a Start Date of ${dateLabel}. This is the raw start-date workload; the recommendation section below separately schedules Pick/Pack against their SLA deadlines. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside mapped labor calculations.`;
+  const departments = ["Inventory / Stock", "Picking", "Packing", "Receiving", "Returns"];
+  const actualByDept = new Map(calculation.items.map(item => [item.department, item.hours]));
+  const forecast = calculateForecastLabor(selectedDate);
+  renderLaborHoursChart("daily-labor-chart", departments, [
+    { label: "Actual", className: "actual", values: departments.map(name => actualByDept.get(name) || 0) },
+    { label: "Forecast", className: "forecast", values: departments.map(name => forecast.hours.get(name) || 0) },
+    { label: "Capacity", className: "capacity", values: departments.map(name => currentCapacity(selectedDate, name)) }
+  ], "Daily labor hours by department: actual, forecast, and available capacity.");
+  document.getElementById("daily-chart-note").textContent = forecast.ready
+    ? (forecast.unmatchedUnits ? `Forecast includes ${forecast.unmatchedUnits.toLocaleString()} units without a matching UPH rate.` : "Forecast labor is calculated from forecast volume and client-specific UPH Goals.")
+    : "Import Forecasted Volume to display projected labor hours.";
   renderDepartmentSummaryTable("#daily-labor-table", calculation);
   renderDailySchedule(selectedDate);
 }
@@ -765,6 +851,19 @@ function renderWeeklyWorkload() {
     const item=totals.get(name),row=deptBody.insertRow();
     [name,item.units.toLocaleString(undefined,{maximumFractionDigits:2}),item.hours.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),item.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2})].forEach(value=>row.insertCell().textContent=value);
   });
+  const forecastByDay = days.map(date => calculateForecastLabor(date));
+  const dailyActualHours = calculations.map(calc => calc.totalHours || 0);
+  const dailyForecastHours = forecastByDay.map(item => [...item.hours.values()].reduce((sum, value) => sum + value, 0));
+  const dailyCapacityHours = days.map(date => STAFF_DEPARTMENTS.reduce((sum, dept) => sum + currentCapacity(date, dept), 0));
+  renderLaborHoursChart("weekly-labor-chart", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], [
+    { label: "Actual", className: "actual", values: dailyActualHours },
+    { label: "Forecast", className: "forecast", values: dailyForecastHours },
+    { label: "Capacity", className: "capacity", values: dailyCapacityHours }
+  ], "Weekly labor hours by day: actual, forecast, and available capacity.");
+  const weeklyForecastNote = document.getElementById("weekly-chart-note");
+  if (weeklyForecastNote) weeklyForecastNote.textContent = forecastByDay.some(item => item.ready)
+    ? "Forecast labor is estimated from daily forecast volume and client-specific UPH Goals. Capacity uses each day's staff availability."
+    : "Import Forecasted Volume to display projected labor hours. Capacity reflects entered staffing levels.";
   const dailyBody=document.querySelector("#weekly-daily-table tbody");
   dailyBody.replaceChildren();
   calculations.forEach((calc,index)=>{
