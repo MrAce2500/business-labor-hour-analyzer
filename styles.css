@@ -261,3 +261,15 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .labor-chart-swatch.actual{background:#d9773b}.labor-chart-swatch.forecast{background:#d8b77b}.labor-chart-swatch.capacity{background:#59675a}
 
 @media(max-width:650px){.schedule-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* SLA Information settings */
+.sla-panel{margin-bottom:16px}
+.sla-table{min-width:720px}
+.sla-table th,.sla-table td{vertical-align:middle}
+.sla-table td:first-child{font-weight:800;color:var(--ink)}
+.sla-days-input,.sla-cutoff-inputs input{width:90px;border:1px solid var(--line);border-radius:6px;padding:9px 10px;background:#fff;color:var(--ink);font:600 12px 'DM Sans',sans-serif}
+.sla-cutoff-inputs{display:flex;gap:12px;flex-wrap:wrap}
+.sla-cutoff-inputs label{display:flex;flex-direction:column;gap:5px;font-size:9px;color:var(--muted);font-weight:700}
+.sla-save-note{margin-top:13px}
+.sla-reset-button{border:0;cursor:pointer;font-family:'DM Sans',sans-serif}
+@media(max-width:650px){.sla-cutoff-inputs{flex-direction:column;gap:8px}}
