@@ -1028,13 +1028,24 @@ function schedulePickPackWork() {
       // First use weekdays, balancing toward the least-loaded department-days.
       // Weekend capacity is considered only if weekday capacity cannot fit it.
       [weekdays, weekends].forEach(dateGroup => {
-        const ranked = dateGroup.slice().sort((a,b) =>
-          utilization(a,task.department)-utilization(b,task.department) || a.localeCompare(b)
-        );
-        for (const date of ranked) {
-          if (remaining <= 0.000001) break;
-          remaining -= allocateOnDate(task, date, remaining);
-        }
+        while (remaining > 0.000001) {
+        const candidates = dateGroup
+          .filter(date => currentCapacity(date,task.department)-usedHours(date,task.department) > 0.000001)
+          .sort((a,b) => utilization(a,task.department)-utilization(b,task.department) || a.localeCompare(b));
+        if (!candidates.length) break;
+        const date = candidates[0];
+        const currentUse = utilization(date,task.department);
+        const nextUse = candidates.length > 1 ? utilization(candidates[1],task.department) : Infinity;
+        const capacity = currentCapacity(date,task.department);
+        const available = Math.max(0,capacity-usedHours(date,task.department));
+        const toNextLevel = Number.isFinite(nextUse) && nextUse > currentUse + 0.000001
+          ? (nextUse-currentUse)*capacity
+          : remaining/candidates.length;
+        const balancedChunk = Math.min(remaining,available,Math.max(0.01,toNextLevel));
+        const assigned = allocateOnDate(task,date,balancedChunk);
+        if (assigned <= 0.000001) break;
+        remaining -= assigned;
+      }
       });
     }
     if (remaining > 0.000001) addUnscheduled(task.department, remaining);
@@ -1086,10 +1097,10 @@ function renderDailySchedule(date) {
   });
 
   const cards = [
-    ["SCHEDULED LABOR HOURS", plan.scheduledHours.toFixed(2)],
-    ["UNSCHEDULED LABOR HOURS", plan.unscheduled.toFixed(2)],
-    ["WEEKEND LABOR HOURS", plan.weekendHours.toFixed(2)],
-    ["SLA-BASED TASKS", String(plan.slaTaskCount)]
+    ["TOTAL PLAN HOURS", plan.scheduledHours.toFixed(2)],
+    ["UNTOTAL PLAN HOURS", plan.unscheduled.toFixed(2)],
+    ["WEEKEND PLAN HOURS", plan.weekendHours.toFixed(2)],
+    ["SLA TASKS IN PLAN", String(plan.slaTaskCount)]
   ];
   cards.forEach(([label,value]) => {
     const card=document.createElement("div");
