@@ -178,7 +178,7 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .staff-hours-control input{width:120px}
 .staff-help{font-size:10px;color:var(--muted);line-height:1.6;margin:12px 0 0}
 .schedule-recommendations{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
-.schedule-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.schedule-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .schedule-stat{padding:13px 15px;border:1px solid var(--line);background:#f8f4ed;border-radius:8px}
 .schedule-stat small,.schedule-stat strong{display:block}
 .schedule-stat small{font-size:8px;letter-spacing:.7px;color:var(--muted);font-weight:700}
@@ -259,3 +259,5 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .labor-chart-legend-item{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--muted,#817b70)}
 .labor-chart-swatch{display:inline-block;width:11px;height:11px;border-radius:3px}
 .labor-chart-swatch.actual{background:#d9773b}.labor-chart-swatch.forecast{background:#d8b77b}.labor-chart-swatch.capacity{background:#59675a}
+
+@media(max-width:650px){.schedule-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
