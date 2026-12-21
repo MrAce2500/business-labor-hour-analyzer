@@ -919,65 +919,203 @@ document.getElementById("analysis-date")?.addEventListener("change", () => {
 function schedulePickPackWork() {
   if (schedulePlanCache) return schedulePlanCache;
   const raw = calculateActualLabor();
-  if (!raw.ready) return { ready:false, allocations:new Map(), unscheduled:0, reasons:["Import Sales Orders and UPH Values."] };
-  const salesRows = allWorkbookRowsAsObjects("salesOrders");
-  const uphRows = allWorkbookRowsAsObjects("uphValues");
-  const rates = new Map();
-  uphRows.forEach(row => {
-    const client = String(valueFrom(row,"Client ID")).trim().toLowerCase();
-    const dept = String(valueFrom(row,"Department")).trim().toLowerCase();
-    const rate = numberValue(valueFrom(row,"UPH Goal"));
-    if (client && dept && rate > 0 && !rates.has(client+"|"+dept)) rates.set(client+"|"+dept,rate);
-  });
+  if (!raw.ready) return {
+    ready:false, allocations:new Map(), unscheduled:0, scheduledHours:0,
+    weekendHours:0, unscheduledByDept:new Map(),
+    reasons:["Import Sales Orders and UPH Values to build a schedule."]
+  };
+
   const tasks = [];
   const reasons = [];
-  salesRows.forEach(row => {
-    const channel = channelCategory(valueFrom(row,"Channel"));
-    if (!["Retail","Web","Wholesale","Wholesale+VAS"].includes(channel)) return;
-    const client = String(valueFrom(row,"Client ID")).trim();
-    const channelName = channel === "Wholesale+VAS" ? "Wholesale" : channel;
-    [["Picking "+channelName,numberValue(valueFrom(row,"Picked Units")),"SLA Pick"],["Packing "+channelName,numberValue(valueFrom(row,"Packed Units")),"SLA Pack"]].forEach(([activity,units,sla]) => {
-      if (units <= 0) return;
-      const category = activity.startsWith("Picking") ? "Picking" : "Packing";
-      const rate = rates.get(client.toLowerCase()+"|"+activity.toLowerCase());
-      const start = dateKey(valueFrom(row,"Start Date"));
-      const deadline = dateKey(valueFrom(row,sla));
-      if (!rate) { reasons.push(category+" has missing UPH for client "+client); return; }
-      if (!start || !deadline) { reasons.push(category+" has a missing Start Date or "+sla+" deadline"); return; }
-      if (deadline < start) { reasons.push(category+" has a deadline before its Start Date"); return; }
-      tasks.push({category,units,hours:units/rate,start,deadline,orderId:String(valueFrom(row,"Order ID")).trim()});
+  const unscheduledByDept = new Map();
+  const addUnscheduled = (department, hours) => {
+    if (!(hours > 0)) return;
+    unscheduledByDept.set(department, (unscheduledByDept.get(department) || 0) + hours);
+  };
+
+  (raw.orderLaborDetails || []).forEach(item => {
+    const department = item.department;
+    const hours = Number(item.laborHours);
+    if (!(hours > 0)) {
+      if (item.units > 0 && (item.laborHours === null || item.laborHours === undefined)) {
+        reasons.push(department + " has work without a matching client/department UPH for order " + (item.orderId || "(unknown)") + ".");
+      }
+      return;
+    }
+    const start = item.startDate;
+    if (!start) {
+      reasons.push(department + " has labor with no usable Start Date (order " + (item.orderId || "(unknown)") + ").");
+      addUnscheduled(department, hours);
+      return;
+    }
+
+    const isSlaDepartment = department === "Picking" || department === "Packing";
+    const deadline = item.slaDeadline;
+    if (isSlaDepartment && !deadline) {
+      reasons.push(department + " has no SLA deadline for order " + (item.orderId || "(unknown)") + ".");
+      addUnscheduled(department, hours);
+      return;
+    }
+    if (isSlaDepartment && deadline < start) {
+      reasons.push(department + " has an SLA deadline before its Start Date for order " + (item.orderId || "(unknown)") + ".");
+      addUnscheduled(department, hours);
+      return;
+    }
+
+    tasks.push({
+      department,
+      hours,
+      start,
+      deadline: isSlaDepartment ? deadline : start,
+      flexible: isSlaDepartment,
+      orderId: item.orderId || ""
     });
   });
-  tasks.sort((a,b)=>a.deadline.localeCompare(b.deadline) || a.start.localeCompare(b.start));
+
+  // Earliest-deadline work is handled first. Within each deadline group,
+  // larger jobs are placed first so small jobs do not fragment capacity.
+  tasks.sort((a,b) =>
+    a.deadline.localeCompare(b.deadline) ||
+    a.start.localeCompare(b.start) ||
+    b.hours-a.hours ||
+    a.department.localeCompare(b.department)
+  );
+
   const allocations = new Map();
-  let unscheduled = 0;
+  let scheduledHours = 0;
+  let weekendHours = 0;
+  const dayOfWeek = key => new Date(key + "T12:00:00").getDay();
+  const dateRange = (start, end) => {
+    const dates = [];
+    const cursor = new Date(start + "T12:00:00");
+    const last = new Date(end + "T12:00:00");
+    for (; cursor <= last; cursor.setDate(cursor.getDate()+1)) {
+      dates.push(localDateKey(cursor));
+    }
+    return dates;
+  };
+  const usedHours = (date, department) => allocations.get(date + "|" + department)?.hours || 0;
+  const utilization = (date, department) => {
+    const capacity = currentCapacity(date, department);
+    return capacity > 0 ? usedHours(date, department) / capacity : Infinity;
+  };
+  const allocateOnDate = (task, date, remaining) => {
+    const key = date + "|" + task.department;
+    const capacity = currentCapacity(date, task.department);
+    const existing = allocations.get(key) || {hours:0,orders:new Set(),capacity};
+    const assigned = Math.min(remaining, Math.max(0, capacity-existing.hours));
+    if (assigned <= 0.000001) return 0;
+    existing.hours += assigned;
+    existing.orders.add(task.orderId);
+    existing.capacity = capacity;
+    allocations.set(key, existing);
+    scheduledHours += assigned;
+    if (dayOfWeek(date) === 0 || dayOfWeek(date) === 6) weekendHours += assigned;
+    return assigned;
+  };
+
   tasks.forEach(task => {
     let remaining = task.hours;
-    const end = new Date(task.deadline+"T12:00:00");
-    const start = new Date(task.start+"T12:00:00");
-    for (let day = new Date(end); day >= start && remaining > 0.000001; day.setDate(day.getDate()-1)) {
-      const date = day.toISOString().slice(0,10);
-      const staff = currentStaff(date,task.category);
-      const capacity = currentCapacity(date,task.category);
-      const key = date+"|"+task.category;
-      const existing = allocations.get(key) || {hours:0,units:0,orders:new Set(),capacity};
-      const available = Math.max(0,capacity-existing.hours);
-      const assigned = Math.min(remaining,available);
-      if (assigned > 0) {
-        existing.hours += assigned;
-        existing.units += task.units * assigned/task.hours;
-        existing.orders.add(task.orderId);
-        existing.capacity = capacity;
-        allocations.set(key,existing);
-        remaining -= assigned;
-      }
+    if (!task.flexible) {
+      // Receiving, Returns and Putaway currently have no dedicated SLA
+      // fields in the source workbook, so keep them on their Start Date.
+      remaining -= allocateOnDate(task, task.start, remaining);
+    } else {
+      const eligibleDates = dateRange(task.start, task.deadline);
+      const weekdays = eligibleDates.filter(date => dayOfWeek(date) !== 0 && dayOfWeek(date) !== 6);
+      const weekends = eligibleDates.filter(date => dayOfWeek(date) === 0 || dayOfWeek(date) === 6);
+
+      // First use weekdays, balancing toward the least-loaded department-days.
+      // Weekend capacity is considered only if weekday capacity cannot fit it.
+      [weekdays, weekends].forEach(dateGroup => {
+        const ranked = dateGroup.slice().sort((a,b) =>
+          utilization(a,task.department)-utilization(b,task.department) || a.localeCompare(b)
+        );
+        for (const date of ranked) {
+          if (remaining <= 0.000001) break;
+          remaining -= allocateOnDate(task, date, remaining);
+        }
+      });
     }
-    if (remaining > 0.000001) unscheduled += remaining;
+    if (remaining > 0.000001) addUnscheduled(task.department, remaining);
   });
-  schedulePlanCache = {ready:true,allocations,unscheduled,reasons:[...new Set(reasons)],taskCount:tasks.length};
+
+  const unscheduled = [...unscheduledByDept.values()].reduce((sum,value)=>sum+value,0);
+  schedulePlanCache = {
+    ready:true, allocations, unscheduled, scheduledHours, weekendHours,
+    unscheduledByDept, reasons:[...new Set(reasons)],
+    taskCount:tasks.length,
+    slaTaskCount:tasks.filter(task=>task.flexible).length,
+    fixedDateTaskCount:tasks.filter(task=>!task.flexible).length
+  };
   return schedulePlanCache;
 }
-function renderDailySchedule(date){const body=document.querySelector("#schedule-table tbody"),summary=document.getElementById("schedule-summary"),note=document.getElementById("schedule-note");if(!body||!summary||!note)return;body.replaceChildren();summary.replaceChildren();const plan=schedulePickPackWork();if(!plan.ready){note.textContent=plan.reasons.join(" ");return;}const raw=calculateActualLabor(date),byDept=new Map((raw.items||[]).map(x=>[x.department,x]));STAFF_DEPARTMENTS.forEach(dept=>{const isScheduled=dept==="Picking"||dept==="Packing",allocation=plan.allocations.get(date+"|"+dept),required=isScheduled?(allocation?.hours||0):(byDept.get(dept)?.hours||0),capacity=currentCapacity(date,dept),delta=capacity-required,status=required===0?(capacity>0?"No workload":"No staff entered"):delta>=-0.0001?"Enough capacity":"Capacity shortfall",row=body.insertRow();[dept,required.toFixed(2),capacity.toFixed(2),delta>=0?delta.toFixed(2)+" available":Math.abs(delta).toFixed(2)+" short",status].forEach(v=>row.insertCell().textContent=v);});const pickPack=["Picking","Packing"].reduce((s,d)=>s+(plan.allocations.get(date+"|"+d)?.hours||0),0),totalCapacity=STAFF_DEPARTMENTS.reduce((s,d)=>s+currentCapacity(date,d),0);[["SCHEDULED PICK/PACK HOURS",pickPack.toFixed(2)],["TOTAL DEPARTMENT CAPACITY",totalCapacity.toFixed(2)],["PICK/PACK HOURS WITHOUT CAPACITY",plan.unscheduled.toFixed(2)]].forEach(([l,v])=>{const card=document.createElement("div");card.className="schedule-stat";const small=document.createElement("small"),strong=document.createElement("strong");small.textContent=l;strong.textContent=v;card.append(small,strong);summary.append(card);});note.textContent="Picking and Packing are allocated backward from their SLA deadlines, no earlier than Start Date. Inventory / Stock, Receiving, and Returns are compared with their Start Date workload because no separate deadline rule has been defined for them. Capacity weights new employees by the productivity percentage and uses 7.2 productive hours in an 8-hour shift. "+(plan.reasons.length?"Items needing review: "+plan.reasons.slice(0,5).join("; ")+". ":"")+"Unscheduled Pick/Pack hours could not fit before their deadlines.";}
+
+function renderDailySchedule(date) {
+  const body = document.querySelector("#schedule-table tbody");
+  const summary = document.getElementById("schedule-summary");
+  const note = document.getElementById("schedule-note");
+  if (!body || !summary || !note) return;
+  body.replaceChildren();
+  summary.replaceChildren();
+
+  const plan = schedulePickPackWork();
+  if (!plan.ready) {
+    note.textContent = plan.reasons.join(" ");
+    return;
+  }
+
+  STAFF_DEPARTMENTS.forEach(department => {
+    const allocation = plan.allocations.get(date + "|" + department);
+    const required = allocation?.hours || 0;
+    const capacity = currentCapacity(date, department);
+    const remaining = capacity-required;
+    const unscheduled = plan.unscheduledByDept.get(department) || 0;
+    let status = required === 0
+      ? (unscheduled > 0 ? "Work could not be scheduled" : capacity > 0 ? "No scheduled workload" : "No staff entered")
+      : remaining >= -0.0001 ? "Within capacity" : "Capacity exceeded";
+    if (unscheduled > 0) status += " · " + unscheduled.toFixed(2) + " hrs unscheduled";
+    const row = body.insertRow();
+    [
+      department,
+      required.toFixed(2),
+      capacity.toFixed(2),
+      remaining >= 0 ? remaining.toFixed(2) + " available" : Math.abs(remaining).toFixed(2) + " over",
+      status
+    ].forEach(value => row.insertCell().textContent=value);
+  });
+
+  const cards = [
+    ["SCHEDULED LABOR HOURS", plan.scheduledHours.toFixed(2)],
+    ["UNSCHEDULED LABOR HOURS", plan.unscheduled.toFixed(2)],
+    ["WEEKEND LABOR HOURS", plan.weekendHours.toFixed(2)],
+    ["SLA-BASED TASKS", String(plan.slaTaskCount)]
+  ];
+  cards.forEach(([label,value]) => {
+    const card=document.createElement("div");
+    card.className="schedule-stat";
+    const small=document.createElement("small");
+    const strong=document.createElement("strong");
+    small.textContent=label;
+    strong.textContent=value;
+    card.append(small,strong);
+    summary.append(card);
+  });
+
+  const weekendText = plan.weekendHours > 0.01
+    ? " Weekend work is used only after eligible weekday capacity is exhausted."
+    : " No weekend capacity is currently needed for scheduled SLA work.";
+  const fixedDateText = "Receiving, Returns, and Inventory / Stock are placed on their Start Date for now because the source data does not provide separate SLA deadlines for those activities.";
+  const issueText = plan.reasons.length
+    ? " Data needing attention: " + plan.reasons.slice(0,6).join(" ") 
+    : "";
+  note.textContent =
+    "Picking and Packing are scheduled between Start Date and their SLA deadlines. The optimizer prioritizes weekdays, then balances work toward the least-utilized eligible days. " +
+    fixedDateText + weekendText + issueText +
+    (plan.unscheduled > 0.01
+      ? " " + plan.unscheduled.toFixed(2) + " labor hours could not be placed within the available capacity and date constraints."
+      : " All labor hours with valid UPH and date information fit within the current schedule.");
+}
 
 function updateDashboard() {
   const loaded = Object.keys(importedWorkbooks).length;
