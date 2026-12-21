@@ -237,7 +237,7 @@ function renderSlaPage() {
     if (item.type === "cutoff") {
       const wrapper = document.createElement("div");
       wrapper.className = "sla-cutoff-inputs";
-      [["before","Before 2:00 PM"],["after","At/after 2:00 PM"]].forEach(([key,label]) => {
+      [["before","Before 2:00 PM"],["after","After 2:00 PM"]].forEach(([key,label]) => {
         const group = document.createElement("label");
         group.textContent = label;
         const input = document.createElement("input");
@@ -251,7 +251,7 @@ function renderSlaPage() {
         group.append(input); wrapper.append(group);
       });
       valueCell.append(wrapper);
-      row.insertCell().textContent = "0 days if announced before 2:00 PM; 1 day at/after 2:00 PM.";
+      row.insertCell().textContent = "0 days if announced before 2:00 PM; 1 day after 2:00 PM.";
     } else {
       const input = document.createElement("input");
       input.className = "sla-days-input";
@@ -263,7 +263,7 @@ function renderSlaPage() {
         saveSlaSettings();
       });
       valueCell.append(input);
-      row.insertCell().textContent = item.days + (item.days === 1 ? " calendar day" : " calendar days");
+      row.insertCell().textContent = item.days + (item.days === 1 ? " day" : " days");
     }
   });
 }
