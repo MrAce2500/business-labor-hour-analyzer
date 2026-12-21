@@ -911,6 +911,9 @@ function updateDashboard() {
   }
   updateLaborAnalysis();
   updateDailyDashboard();
+  // Keep the weekly report in sync when imports finish restoring or change
+  // while the user is already viewing the Weekly Workload page.
+  if (!document.getElementById("page-weekly")?.hidden) renderWeeklyWorkload();
   // Heavy report pages are rendered only when opened.
   dataPageNeedsRender = true;
 }
