@@ -24,6 +24,7 @@
         <a class="nav-link" href="#data" data-page-link="data"><span>▦</span> Data</a>
         <a class="nav-link" href="#staff" data-page-link="staff"><span>♙</span> Staff</a>
         <a class="nav-link" href="#imports" data-page-link="imports"><span>⇧</span> Imports</a>
+        <a class="nav-link" href="#sla" data-page-link="sla"><span>◷</span> SLA Information</a>
       </nav></aside>
 
     <main class="main-content">
@@ -216,6 +217,22 @@
         <section class="panel import-preview-panel">
           <div class="panel-heading preview-heading"><div><span class="section-kicker">SOURCE PREVIEW</span><h3 id="import-preview-title">No worksheet selected</h3><p id="import-preview-caption">After importing a workbook, choose its worksheet to inspect a sample of the data.</p></div><span class="preview-count" id="import-preview-count">0 records</span></div>
           <div class="table-wrap"><table id="import-preview-table"><tbody><tr><td class="empty-state">Your imported data preview will appear here.</td></tr></tbody></table></div>
+        </section>
+      </section>
+
+      
+      <section class="page" id="page-sla" data-page="sla" hidden>
+        <div class="page-intro"><span class="section-kicker">SERVICE LEVEL RULES</span><h2>SLA Information</h2><p>Default service-level targets by department. These values are saved in this browser and can be adjusted as operating rules change.</p></div>
+        <section class="panel sla-panel">
+          <div class="panel-heading"><div><span class="section-kicker">DEFAULT SLA SETTINGS</span><h3>Department turnaround days</h3><p>Ecom and Web use a 2:00 PM cutoff. Other departments use a fixed number of SLA days.</p></div><span class="panel-icon">◷</span></div>
+          <div class="analysis-table-wrap">
+            <table class="analysis-table sla-table">
+              <thead><tr><th>Department</th><th>SLA Days</th><th>Rule</th></tr></thead>
+              <tbody id="sla-settings-rows"></tbody>
+            </table>
+          </div>
+          <p class="analysis-calculation-note sla-save-note" id="sla-save-status" aria-live="polite">Defaults are preloaded. Changes save automatically in this browser.</p>
+          <button class="dashboard-action sla-reset-button" id="sla-reset-defaults" type="button">Reset to defaults</button>
         </section>
       </section>
 
