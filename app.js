@@ -52,6 +52,21 @@ const DB_NAME = "labor-intelligence-imports";
 const DB_VERSION = 1;
 const STORE_NAME = "workbooks";
 
+// The displayed text of a date cell often omits the time, which the SLA cutoff
+// needs, so add it back to any date that has one.
+function readWorkbook(buffer) {
+  const workbook = XLSX.read(buffer, { type: "array", cellNF: true });
+  Object.values(workbook.Sheets).forEach(sheet => {
+    Object.entries(sheet).forEach(([address, cell]) => {
+      if (address.startsWith("!") || cell.t !== "n" || !cell.z || !XLSX.SSF.is_date(cell.z)) return;
+      const date = XLSX.SSF.parse_date_code(cell.v + 0.5 / 86400); // avoid 2:00 reading as 1:59
+      if (!date || cell.v < 1 || !(date.H || date.M)) return;
+      cell.w = `${date.m}/${date.d}/${date.y} ${date.H}:${String(date.M).padStart(2, "0")}`;
+    });
+  });
+  return workbook;
+}
+
 async function restoreSavedImports() {
   try {
     const saved = await readSavedWorkbooks();
@@ -59,7 +74,7 @@ async function restoreSavedImports() {
     for (const [importKey, entry] of Object.entries(saved)) {
       if (!importDefinitions[importKey] || !entry?.buffer) continue;
       try {
-        const parsed = XLSX.read(entry.buffer, { type: "array", cellDates: true });
+        const parsed = readWorkbook(entry.buffer);
         const sheets = {};
         parsed.SheetNames.forEach(name => {
           sheets[name] = XLSX.utils.sheet_to_json(parsed.Sheets[name], {
@@ -223,6 +238,9 @@ function loadSlaSettings() {
 }
 function saveSlaSettings() {
   localStorage.setItem(SLA_STORAGE_KEY, JSON.stringify(slaSettings));
+  invalidateAnalysisCaches();
+  updateDailyDashboard();
+  dataPageNeedsRender = true;
   const status = document.getElementById("sla-save-status");
   if (status) status.textContent = "Changes saved in this browser.";
 }
@@ -251,7 +269,10 @@ function renderSlaPage() {
         group.append(input); wrapper.append(group);
       });
       valueCell.append(wrapper);
-      row.insertCell().textContent = "0 days if announced before 2:00 PM; 1 day after 2:00 PM.";
+      const ruleCell = row.insertCell();
+      const describe = () => ruleCell.textContent = `${item.before} day(s) if announced before 2:00 PM; ${item.after} day(s) from 2:00 PM.`;
+      describe();
+      wrapper.addEventListener("change", describe);
     } else {
       const input = document.createElement("input");
       input.className = "sla-days-input";
@@ -261,9 +282,12 @@ function renderSlaPage() {
         slaSettings[index].days = Math.max(0, Math.floor(numberValue(input.value)));
         input.value = slaSettings[index].days;
         saveSlaSettings();
+        describe();
       });
       valueCell.append(input);
-      row.insertCell().textContent = item.days + (item.days === 1 ? " day" : " days");
+      const ruleCell = row.insertCell();
+      const describe = () => ruleCell.textContent = item.days + (item.days === 1 ? " day" : " days");
+      describe();
     }
   });
 }
@@ -359,7 +383,7 @@ function numberValue(value) {
 function channelCategory(value) {
   const channel = String(value ?? "").trim().toLowerCase()
     .replace(/[_-]+/g, " ").replace(/\s+/g, " ");
-  if (["web", "e commerce", "ecommerce", "web order"].includes(channel)) return "Web";
+  if (["web", "ecom", "e com", "e commerce", "ecommerce", "web order"].includes(channel)) return "Web";
   if (["retail", "retail order"].includes(channel)) return "Retail";
   if (["wholesale", "wholesale order"].includes(channel)) return "Wholesale";
   if (["wholesale+vas", "wholesale + vas", "wholesale vas"].includes(channel)) return "Wholesale+VAS";
@@ -402,6 +426,29 @@ function isCancelledOrder(row) {
   return key > "1901" && !key.endsWith("-00");
 }
 
+// Deadline from the SLA Information page, used when the order has no SLA date
+// of its own. Days are calendar days counted from the announced (Create) date.
+function slaRuleDeadline(row, ruleName) {
+  const rule = slaSettings.find(item => item.department === ruleName);
+  if (!rule) return "";
+  const announced = String(valueFrom(row, "Date Announced", "Announced Date", "Date Announced to Warehouse", "Create Date")).trim();
+  const start = dateKey(valueFrom(row, "Start Date"));
+  const from = dateKey(announced) || start;
+  if (!from) return "";
+  let days = rule.days;
+  if (rule.type === "cutoff") {
+    // With no time on the date, assume before the cutoff (the earlier deadline).
+    const time = announced.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?/i);
+    let hour = time ? Number(time[1]) : 0;
+    if (time?.[3]) hour = (hour % 12) + (time[3].toLowerCase() === "p" ? 12 : 0);
+    days = hour >= 14 ? rule.after : rule.before;
+  }
+  const date = new Date(from + "T12:00:00");
+  date.setDate(date.getDate() + days);
+  const deadline = localDateKey(date);
+  return start && deadline < start ? start : deadline;
+}
+
 function calculateActualLabor(workDate = null) {
   const cacheKey = workDate || "__all__";
   if (laborCalculationCache.has(cacheKey)) return laborCalculationCache.get(cacheKey);
@@ -426,7 +473,7 @@ function calculateActualLabor(workDate = null) {
   const departments = new Map();
   let activeOrders = 0;
   let unsupportedChannelUnits = 0;
-  const addWork = (department, client, units, order, slaField) => {
+  const addWork = (department, client, units, order, slaField, ruleName) => {
     if (!units || units <= 0) return;
     if (!departments.has(department)) departments.set(department, {
       department, units: 0, matchedUnits: 0, unmatchedUnits: 0,
@@ -441,7 +488,7 @@ function calculateActualLabor(workDate = null) {
       clientId: String(client || "").trim(),
       activity: department,
       units,
-      slaDeadline: dateKey(valueFrom(order, slaField)),
+      slaDeadline: (slaField && dateKey(valueFrom(order, slaField))) || slaRuleDeadline(order, ruleName),
       uph: rate || null,
       laborHours: rate > 0 ? units / rate : null
     });
@@ -462,8 +509,11 @@ function calculateActualLabor(workDate = null) {
     if (picked > 0 || packed > 0 || ((channel === "Returns Web" || channel === "Returns Wholesale" || channel === "Receiving") && numberValue(valueFrom(row, "Total Units")) > 0)) activeOrders += 1;
     if (channel === "Retail" || channel === "Web" || channel === "Wholesale" || channel === "Wholesale+VAS") {
       const pickPackChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
-      addWork(`Picking ${pickPackChannel}`, client, picked, row, "SLA Pick");
-      addWork(`Packing ${pickPackChannel}`, client, packed, row, "SLA Pack");
+      // Retail has no row on the SLA page, so it needs dates in the workbook.
+      const isEcom = /^\s*e[\s_-]*com/i.test(String(valueFrom(row, "Channel")));
+      const ruleName = isEcom ? "Ecom" : channel;
+      addWork(`Picking ${pickPackChannel}`, client, picked, row, "SLA Pick", ruleName);
+      addWork(`Packing ${pickPackChannel}`, client, packed, row, "SLA Pack", ruleName);
       if (channel === "Wholesale+VAS") unsupportedChannelUnits += numberValue(valueFrom(row, "Total Units"));
       return;
     }
@@ -472,15 +522,15 @@ function calculateActualLabor(workDate = null) {
     if (channel === "Returns Web" || channel === "Returns Wholesale") {
       const returnUnits = numberValue(valueFrom(row, "Total Units"));
       // Returns work has two labor activities: Returns processing and Putaway Returns.
-      addWork(channel, client, returnUnits, row, "");
-      addWork("Putaway Returns", client, returnUnits, row, "");
+      addWork(channel, client, returnUnits, row, "", "Returns");
+      addWork("Putaway Returns", client, returnUnits, row, "", "Returns");
       return;
     }
     if (channel === "Receiving") {
       const receivingUnits = numberValue(valueFrom(row, "Total Units"));
       // Receiving orders also create a separate Putaway Receiving workload.
-      addWork("Receiving", client, receivingUnits, row, "");
-      addWork("Putaway Receiving", client, receivingUnits, row, "");
+      addWork("Receiving", client, receivingUnits, row, "", "Receiving");
+      addWork("Putaway Receiving", client, receivingUnits, row, "", "Receiving");
       return;
     }
 
@@ -1275,27 +1325,19 @@ function schedulePickPackWork() {
       return;
     }
 
-    const isSlaDepartment = department === "Picking" || department === "Packing";
     const deadline = item.slaDeadline;
-    if (isSlaDepartment && !deadline) {
+    if (!deadline) {
       reasons.push(department + " has no SLA deadline for order " + (item.orderId || "(unknown)") + ".");
       addUnscheduled(department, hours);
       return;
     }
-    if (isSlaDepartment && deadline < start) {
+    if (deadline < start) {
       reasons.push(department + " has an SLA deadline before its Start Date for order " + (item.orderId || "(unknown)") + ".");
       addUnscheduled(department, hours);
       return;
     }
 
-    tasks.push({
-      department,
-      hours,
-      start,
-      deadline: isSlaDepartment ? deadline : start,
-      flexible: isSlaDepartment,
-      orderId: item.orderId || ""
-    });
+    tasks.push({ department, hours, start, deadline, orderId: item.orderId || "" });
   });
 
   // Earliest-deadline work is handled first. Within each deadline group,
@@ -1342,38 +1384,32 @@ function schedulePickPackWork() {
 
   tasks.forEach(task => {
     let remaining = task.hours;
-    if (!task.flexible) {
-      // Receiving, Returns and Putaway currently have no dedicated SLA
-      // fields in the source workbook, so keep them on their Start Date.
-      remaining -= allocateOnDate(task, task.start, remaining);
-    } else {
-      const eligibleDates = dateRange(task.start, task.deadline);
-      const weekdays = eligibleDates.filter(date => dayOfWeek(date) !== 0 && dayOfWeek(date) !== 6);
-      const weekends = eligibleDates.filter(date => dayOfWeek(date) === 0 || dayOfWeek(date) === 6);
+    const eligibleDates = dateRange(task.start, task.deadline);
+    const weekdays = eligibleDates.filter(date => dayOfWeek(date) !== 0 && dayOfWeek(date) !== 6);
+    const weekends = eligibleDates.filter(date => dayOfWeek(date) === 0 || dayOfWeek(date) === 6);
 
-      // First use weekdays, balancing toward the least-loaded department-days.
-      // Weekend capacity is considered only if weekday capacity cannot fit it.
-      [weekdays, weekends].forEach(dateGroup => {
-        while (remaining > 0.000001) {
-        const candidates = dateGroup
-          .filter(date => currentCapacity(date,task.department)-usedHours(date,task.department) > 0.000001)
-          .sort((a,b) => utilization(a,task.department)-utilization(b,task.department) || a.localeCompare(b));
-        if (!candidates.length) break;
-        const date = candidates[0];
-        const currentUse = utilization(date,task.department);
-        const nextUse = candidates.length > 1 ? utilization(candidates[1],task.department) : Infinity;
-        const capacity = currentCapacity(date,task.department);
-        const available = Math.max(0,capacity-usedHours(date,task.department));
-        const toNextLevel = Number.isFinite(nextUse) && nextUse > currentUse + 0.000001
-          ? (nextUse-currentUse)*capacity
-          : remaining/candidates.length;
-        const balancedChunk = Math.min(remaining,available,Math.max(0.01,toNextLevel));
-        const assigned = allocateOnDate(task,date,balancedChunk);
-        if (assigned <= 0.000001) break;
-        remaining -= assigned;
-      }
-      });
+    // First use weekdays, balancing toward the least-loaded department-days.
+    // Weekend capacity is considered only if weekday capacity cannot fit it.
+    [weekdays, weekends].forEach(dateGroup => {
+      while (remaining > 0.000001) {
+      const candidates = dateGroup
+        .filter(date => currentCapacity(date,task.department)-usedHours(date,task.department) > 0.000001)
+        .sort((a,b) => utilization(a,task.department)-utilization(b,task.department) || a.localeCompare(b));
+      if (!candidates.length) break;
+      const date = candidates[0];
+      const currentUse = utilization(date,task.department);
+      const nextUse = candidates.length > 1 ? utilization(candidates[1],task.department) : Infinity;
+      const capacity = currentCapacity(date,task.department);
+      const available = Math.max(0,capacity-usedHours(date,task.department));
+      const toNextLevel = Number.isFinite(nextUse) && nextUse > currentUse + 0.000001
+        ? (nextUse-currentUse)*capacity
+        : remaining/candidates.length;
+      const balancedChunk = Math.min(remaining,available,Math.max(0.01,toNextLevel));
+      const assigned = allocateOnDate(task,date,balancedChunk);
+      if (assigned <= 0.000001) break;
+      remaining -= assigned;
     }
+    });
     if (remaining > 0.000001) addUnscheduled(task.department, remaining);
   });
 
@@ -1381,9 +1417,7 @@ function schedulePickPackWork() {
   schedulePlanCache = {
     ready:true, allocations, unscheduled, scheduledHours, weekendHours,
     unscheduledByDept, reasons:[...new Set(reasons)],
-    taskCount:tasks.length,
-    slaTaskCount:tasks.filter(task=>task.flexible).length,
-    fixedDateTaskCount:tasks.filter(task=>!task.flexible).length
+    taskCount:tasks.length
   };
   return schedulePlanCache;
 }
@@ -1426,7 +1460,7 @@ function renderDailySchedule(date) {
     ["TOTAL PLAN HOURS", plan.scheduledHours.toFixed(2)],
     ["UNSCHEDULED HOURS", plan.unscheduled.toFixed(2)],
     ["WEEKEND PLAN HOURS", plan.weekendHours.toFixed(2)],
-    ["SLA TASKS IN PLAN", String(plan.slaTaskCount)]
+    ["SLA TASKS IN PLAN", String(plan.taskCount)]
   ];
   cards.forEach(([label,value]) => {
     const card=document.createElement("div");
@@ -1442,13 +1476,12 @@ function renderDailySchedule(date) {
   const weekendText = plan.weekendHours > 0.01
     ? " Weekend work is used only after eligible weekday capacity is exhausted."
     : " No weekend capacity is currently needed for scheduled SLA work.";
-  const fixedDateText = "Receiving, Returns, and Inventory / Stock are placed on their Start Date for now because the source data does not provide separate SLA deadlines for those activities.";
   const issueText = plan.reasons.length
     ? " Data needing attention: " + plan.reasons.slice(0,6).join(" ") 
     : "";
   note.textContent =
-    "Summary metrics above cover the full loaded order plan; the table shows allocations for the selected date. Picking and Packing are scheduled between Start Date and their SLA deadlines. The optimizer prioritizes weekdays, then balances work toward the least-utilized eligible days. " +
-    fixedDateText + weekendText + issueText +
+    "Summary metrics above cover the full loaded order plan; the table shows allocations for the selected date. Work is scheduled between its Start Date and its SLA deadline. The optimizer prioritizes weekdays, then balances work toward the least-utilized eligible days. " +
+    weekendText.trim() + issueText +
     (plan.unscheduled > 0.01
       ? " " + plan.unscheduled.toFixed(2) + " labor hours could not be placed within the available capacity and date constraints."
       : " All labor hours with valid UPH and date information fit within the current schedule.");
@@ -1613,7 +1646,7 @@ async function loadImportFile(importKey, file) {
   try {
     setImportMessage(card, "Reading workbook…");
     const buffer = await file.arrayBuffer();
-    const parsed = XLSX.read(buffer, { type: "array", cellDates: true });
+    const parsed = readWorkbook(buffer);
     const sheets = {};
     parsed.SheetNames.forEach(name => {
       sheets[name] = XLSX.utils.sheet_to_json(parsed.Sheets[name], {
