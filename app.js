@@ -392,6 +392,16 @@ function dateKey(value) {
   return Number.isNaN(parsed.getTime()) ? "" : `${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,"0")}-${String(parsed.getDate()).padStart(2,"0")}`;
 }
 
+// Cancelled orders need no labor. A Cancel Date counts only if it looks like a
+// real date, so placeholders such as "N/A" or "0" do not drop live orders.
+function isCancelledOrder(row) {
+  if (/^\s*cancel/i.test(String(valueFrom(row, "Status")))) return true;
+  const text = String(valueFrom(row, "Cancel Date")).trim();
+  if (!/^(\d{5}(\.\d+)?$|\d{1,4}[-/]\d{1,2}[-/]\d{1,4})/.test(text)) return false;
+  const key = dateKey(text);
+  return key > "1901" && !key.endsWith("-00");
+}
+
 function calculateActualLabor(workDate = null) {
   const cacheKey = workDate || "__all__";
   if (laborCalculationCache.has(cacheKey)) return laborCalculationCache.get(cacheKey);
@@ -400,7 +410,8 @@ function calculateActualLabor(workDate = null) {
   if (!allSalesRows.length) return { ready: false, reason: "Sales Orders workbook is not loaded or contains no readable data rows. Weekly workload cannot be counted without Sales Orders." };
   // Sales Orders alone are enough to show order counts and units. If UPH Values
   // are missing, show workload with labor hours marked as unknown.
-  const salesRows = workDate ? allSalesRows.filter(row => dateKey(valueFrom(row, "Start Date")) === workDate) : allSalesRows;
+  const datedRows = workDate ? allSalesRows.filter(row => dateKey(valueFrom(row, "Start Date")) === workDate) : allSalesRows;
+  const salesRows = datedRows.filter(row => !isCancelledOrder(row));
 
   const uphByClientDepartment = new Map();
   uphRows.forEach(row => {
@@ -473,7 +484,7 @@ function calculateActualLabor(workDate = null) {
       return;
     }
 
-    unsupportedChannelUnits += picked + packed + numberValue(valueFrom(row, "Total Units"));
+    unsupportedChannelUnits += Math.max(picked, packed, numberValue(valueFrom(row, "Total Units")));
   });
 
   // Dashboard categories. All Putaway activities roll into Inventory / Stock.
@@ -632,32 +643,6 @@ function renderDepartmentSummaryTable(tableSelector, calculation) {
   });
 }
 
-function updateLaborAnalysis() {
-  const empty = document.getElementById("analysis-empty");
-  const results = document.getElementById("analysis-results");
-  if (!empty || !results) return;
-  const calculation = calculateActualLabor();
-  if (!calculation.ready) {
-    empty.hidden = false;
-    results.hidden = true;
-    empty.querySelector("p").textContent = calculation.reason;
-    return;
-  }
-
-  empty.hidden = true;
-  results.hidden = false;
-  document.getElementById("actual-total-hours").textContent = calculation.totalHours.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  document.getElementById("actual-order-count").textContent = calculation.activeOrders.toLocaleString();
-  document.getElementById("actual-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined, { maximumFractionDigits: 2 });
-
-  const note = document.getElementById("analysis-calculation-note");
-  note.textContent = calculation.items.length
-    ? `Actual calculation reads all ${calculation.salesCount.toLocaleString()} unique Sales Orders and ${calculation.uphCount.toLocaleString()} unique client/department UPH entries across their worksheets. Retail, Web, and Wholesale use Picked/Packed Units with separate SLA Pick/SLA Pack deadlines. Returns and Receiving use Total Units with their own UPH departments. All Putaway activities belong to Inventory / Stock; Cycle Count is excluded because it is not order-driven. Shipping and VAS are not calculated. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside the mapped labor calculations.`
-    : "No supported order volume was found. Check the Sales Orders Channel values and UPH department names. Putaway volume must be mapped before Inventory / Stock can be calculated.";
-
-  renderDepartmentSummaryTable("#actual-labor-table", calculation);
-}
-
 function updateDailyDashboard() {
   const dateInput = document.getElementById("analysis-date");
   const empty = document.getElementById("daily-analysis-empty");
@@ -734,6 +719,7 @@ function clientNameOf(row) {
 function announcedDateOf(row) {
   return dateKey(valueFrom(row,"Date Announced","Announced Date","Date Announced to Warehouse","Create Date"));
 }
+let loadAllOrderRows = null;
 function renderDataPage() {
   const orderBody=document.querySelector("#data-orders-table tbody");
   const detailBody=document.querySelector("#data-calculations-table tbody");
@@ -757,7 +743,7 @@ function renderDataPage() {
   const calculation=calculateActualLabor();
   if(!calculation.ready)return;
   const volumeOf=row=>numberValue(valueFrom(row,"Total Units","Volume","Volume Units","Order Volume","Units"));
-  const totalVolume=sales.reduce((sum,row)=>sum+volumeOf(row),0);
+  const totalVolume=sales.filter(row=>!isCancelledOrder(row)).reduce((sum,row)=>sum+volumeOf(row),0);
   document.getElementById("data-order-count").textContent=sales.length.toLocaleString();
   document.getElementById("data-total-volume").textContent=totalVolume.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("data-total-hours").textContent=displayNumber(calculation.totalHours);
@@ -817,6 +803,7 @@ function renderDataPage() {
   document.getElementById("data-visible-count").textContent="Showing "+renderedOrders.length.toLocaleString()+" of "+visible.length.toLocaleString()+" matching orders ("+sales.length.toLocaleString()+" total).";
   };
   appendOrderRows();
+  loadAllOrderRows = () => { while (orderOffset < visible.length) appendOrderRows(); };
   const orderWrap = document.querySelector("#data-orders-table").closest(".data-table-wrap");
   if (orderWrap) orderWrap.onscroll = () => {
     if (orderWrap.scrollTop + orderWrap.clientHeight >= orderWrap.scrollHeight - 120 && orderOffset < visible.length) appendOrderRows();
@@ -869,11 +856,16 @@ function renderDataPage() {
     const row=sourceTable.insertRow();const cell=row.insertCell();cell.className="empty-state";cell.textContent="No source columns found.";
   }
 }
+function csvSafe(value) {
+  const text = String(value || "");
+  return /^[=+\-@\t\r]/.test(text) && !/^-?[\d,.]+$/.test(text) ? "'" + text : text;
+}
 function exportDataCsv() {
   const table=document.getElementById("data-orders-table");
   if(!table||!table.tHead)return;
+  loadAllOrderRows?.();
   const rows=[...table.tHead.rows,...table.tBodies[0].rows].filter(row=>!row.querySelector(".empty-state"));
-  const csv=rows.map(row=>[...row.cells].map(cell=>'"'+String(cell.textContent||"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const csv=rows.map(row=>[...row.cells].map(cell=>'"'+csvSafe(cell.textContent).replace(/"/g,'""')+'"').join(",")).join("\r\n");
   const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
   const url=URL.createObjectURL(blob);
   const link=document.createElement("a");
@@ -1187,7 +1179,7 @@ function renderDailySchedule(date) {
 
   const cards = [
     ["TOTAL PLAN HOURS", plan.scheduledHours.toFixed(2)],
-    ["UNTOTAL PLAN HOURS", plan.unscheduled.toFixed(2)],
+    ["UNSCHEDULED HOURS", plan.unscheduled.toFixed(2)],
     ["WEEKEND PLAN HOURS", plan.weekendHours.toFixed(2)],
     ["SLA TASKS IN PLAN", String(plan.slaTaskCount)]
   ];
@@ -1253,7 +1245,6 @@ function updateDashboard() {
       list.appendChild(row);
     });
   }
-  updateLaborAnalysis();
   updateDailyDashboard();
   // Keep the weekly report in sync when imports finish restoring or change
   // while the user is already viewing the Weekly Workload page.
@@ -1377,7 +1368,6 @@ async function loadImportFile(importKey, file) {
   try {
     setImportMessage(card, "Reading workbook…");
     const buffer = await file.arrayBuffer();
-    await saveWorkbook(importKey, file.name, buffer);
     const parsed = XLSX.read(buffer, { type: "array", cellDates: true });
     const sheets = {};
     parsed.SheetNames.forEach(name => {
@@ -1387,6 +1377,7 @@ async function loadImportFile(importKey, file) {
         raw: false
       });
     });
+    await saveWorkbook(importKey, file.name, buffer);
     const workbook = { fileName: file.name, sheetNames: parsed.SheetNames, sheets, recordCount: 0 };
     importedWorkbooks[importKey] = workbook;
     invalidateAnalysisCaches();
