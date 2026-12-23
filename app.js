@@ -1061,12 +1061,34 @@ function normalizeStaffCounts(source) {
   });
   return out;
 }
+function normalizeDailyStaffOverrides(source) {
+  const daily = {};
+  Object.entries(source || {}).forEach(([date, departments]) => {
+    const normalizedDepartments = {};
+    STAFF_DEPARTMENTS.forEach(department => {
+      const value = departments?.[department];
+      if (value === undefined || value === null) return;
+      const normalized = {};
+      if (typeof value === "object") {
+        ["experienced", "new"].forEach(kind => {
+          if (value[kind] !== undefined && value[kind] !== null && value[kind] !== "") {
+            normalized[kind] = Math.max(0, numberValue(value[kind]));
+          }
+        });
+      } else if (value !== "") {
+        normalized.experienced = Math.max(0, numberValue(value));
+      }
+      if (Object.keys(normalized).length) normalizedDepartments[department] = normalized;
+    });
+    if (Object.keys(normalizedDepartments).length) daily[date] = normalizedDepartments;
+  });
+  return daily;
+}
 function loadStaffSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STAFF_STORAGE_KEY) || "null");
     if (saved && typeof saved === "object") {
-      const daily = {};
-      Object.entries(saved.daily || {}).forEach(([d, v]) => (daily[d] = normalizeStaffCounts(v)));
+      const daily = normalizeDailyStaffOverrides(saved.daily);
       staffSettings = {
         general: normalizeStaffCounts(saved.general),
         daily,
