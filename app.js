@@ -1460,7 +1460,7 @@ function renderDailySchedule(date) {
     const remaining = capacity-required;
 
     let status = required === 0
-      ? (unscheduled > 0 ? "Work could not be scheduled" : capacity > 0 ? "No scheduled workload" : "No staff entered")
+      ? (capacity > 0 ? "No scheduled workload" : "No staff entered")
       : remaining >= -0.0001 ? "Within capacity" : "Capacity exceeded";
 
     const row = body.insertRow();
