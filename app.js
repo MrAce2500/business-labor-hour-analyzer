@@ -775,7 +775,7 @@ function renderDataPage() {
   const detailBody=document.querySelector("#data-calculations-table tbody");
   const sourceTable=document.getElementById("data-source-table");
   if(!orderBody||!detailBody||!sourceTable) return;
-  const sales=allWorkbookRowsAsObjects("salesOrders");
+  const sales=allWorkbookRowsAsObjects("salesOrders").filter(row=>!isCancelledOrder(row));
   const uph=allWorkbookRowsAsObjects("uphValues");
   if(!sales.length||!uph.length){
     document.getElementById("data-order-count").textContent=sales.length.toLocaleString();
@@ -793,7 +793,7 @@ function renderDataPage() {
   const calculation=calculateActualLabor();
   if(!calculation.ready)return;
   const volumeOf=row=>numberValue(valueFrom(row,"Total Units","Volume","Volume Units","Order Volume","Units"));
-  const totalVolume=sales.filter(row=>!isCancelledOrder(row)).reduce((sum,row)=>sum+volumeOf(row),0);
+  const totalVolume=sales.reduce((sum,row)=>sum+volumeOf(row),0);
   document.getElementById("data-order-count").textContent=sales.length.toLocaleString();
   document.getElementById("data-total-volume").textContent=totalVolume.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("data-total-hours").textContent=displayNumber(calculation.totalHours);
