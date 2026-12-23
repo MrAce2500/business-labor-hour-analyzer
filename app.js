@@ -1458,11 +1458,11 @@ function renderDailySchedule(date) {
     const required = allocation?.hours || 0;
     const capacity = currentCapacity(date, department);
     const remaining = capacity-required;
-    const unscheduled = plan.unscheduledByDept.get(department) || 0;
+
     let status = required === 0
       ? (unscheduled > 0 ? "Work could not be scheduled" : capacity > 0 ? "No scheduled workload" : "No staff entered")
       : remaining >= -0.0001 ? "Within capacity" : "Capacity exceeded";
-    if (unscheduled > 0) status += " · " + unscheduled.toFixed(2) + " hrs unscheduled";
+
     const row = body.insertRow();
     [
       department,
@@ -1474,7 +1474,7 @@ function renderDailySchedule(date) {
   });
 
   const cards = [
-    ["TOTAL PLAN HOURS", plan.scheduledHours.toFixed(2)],
+    ["SCHEDULED HOURS", plan.scheduledHours.toFixed(2)],
     ["UNSCHEDULED HOURS", plan.unscheduled.toFixed(2)],
     ["WEEKEND PLAN HOURS", plan.weekendHours.toFixed(2)],
     ["SLA TASKS IN PLAN", String(plan.taskCount)]
