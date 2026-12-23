@@ -30,7 +30,7 @@ function invalidateAnalysisCaches() {
   laborCalculationCache.clear();
   schedulePlanCache = null;
 }
-const STAFF_DEPARTMENTS = ["Inventory / Stock", "Packing", "Picking", "Receiving", "Returns"];
+const STAFF_DEPARTMENTS = ["Inventory / Stock", "Picking", "Packing", "Receiving", "Returns"];
 const STAFF_STORAGE_KEY = "labor-intelligence-staff-v1";
 const SLA_STORAGE_KEY = "labor-intelligence-sla-v1";
 const DEFAULT_SLA_SETTINGS = [
@@ -526,7 +526,6 @@ function calculateActualLabor(workDate = null) {
       const ruleName = isEcom ? "Ecom" : channel;
       addWork(`Picking ${pickPackChannel}`, client, picked, row, "SLA Pick", ruleName);
       addWork(`Packing ${pickPackChannel}`, client, packed, row, "SLA Pack", ruleName);
-      if (channel === "Wholesale+VAS") unsupportedChannelUnits += numberValue(valueFrom(row, "Total Units"));
       return;
     }
 
@@ -677,8 +676,8 @@ function renderDepartmentSummaryTable(tableSelector, calculation) {
   const byDepartment = new Map(calculation.items.map(item => [item.department, item]));
   const rows = [
     { name: "Inventory / Stock" },
-    { name: "Packing" },
     { name: "Picking" },
+    { name: "Packing" },
     { name: "Receiving" },
     { name: "Returns" }
   ];
@@ -784,6 +783,7 @@ function announcedDateOf(row) {
 }
 let loadAllOrderRows = null;
 function renderDataPage() {
+  loadAllOrderRows = null;
   const orderBody=document.querySelector("#data-orders-table tbody");
   const detailBody=document.querySelector("#data-calculations-table tbody");
   const sourceTable=document.getElementById("data-source-table");
@@ -928,6 +928,7 @@ function csvSafe(value) {
   return formulaLike ? "'" + text : text;
 }
 function exportDataCsv() {
+  renderDataPage();
   const table=document.getElementById("data-orders-table");
   if(!table||!table.tHead)return;
   loadAllOrderRows?.();
@@ -974,7 +975,7 @@ function renderWeeklyWorkload() {
       `Sales Orders: ${salesRows.length.toLocaleString()} rows (${salesFile}) · UPH Values: ${uphRows.length.toLocaleString()} rows (${uphFile}). ${notReady.reason}`;
     return;
   }
-  const names=["Inventory / Stock","Packing","Picking","Receiving","Returns"];
+  const names=["Inventory / Stock","Picking","Packing","Receiving","Returns"];
   const totals=new Map(names.map(name=>[name,{units:0,hours:0,unmatchedUnits:0}]));
   let totalHours=0, unmatchedUnits=0, activeOrders=0, unsupportedUnits=0;
   calculations.forEach(calc=>{
