@@ -546,7 +546,7 @@ function calculateActualLabor(workDate = null) {
     }
 
     const unmappedTotalUnits = numberValue(valueFrom(row, "Total Units"));
-    unsupportedChannelUnits += unmappedTotalUnits > 0 ? unmappedTotalUnits : picked + packed;
+    unsupportedChannelUnits += unmappedTotalUnits > 0 ? unmappedTotalUnits : Math.max(picked, packed);
   });
 
   // Dashboard categories. All Putaway activities roll into Inventory / Stock.
