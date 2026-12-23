@@ -441,7 +441,9 @@ function slaRuleDeadline(row, ruleName) {
     const time = announced.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?/i);
     let hour = time ? Number(time[1]) : 0;
     if (time?.[3]) hour = (hour % 12) + (time[3].toLowerCase() === "p" ? 12 : 0);
-    days = hour >= 14 ? rule.after : rule.before;
+    // Exactly 2:00 PM and later use the after-cutoff value.
+    const afterCutoff = !!time && (hour > 14 || (hour === 14 && Number(time[2]) >= 0));
+    days = afterCutoff ? rule.after : rule.before;
   }
   const date = new Date(from + "T12:00:00");
   date.setDate(date.getDate() + days);
@@ -534,7 +536,7 @@ function calculateActualLabor(workDate = null) {
       return;
     }
 
-    unsupportedChannelUnits += Math.max(picked, packed, numberValue(valueFrom(row, "Total Units")));
+    unsupportedChannelUnits += picked + packed + numberValue(valueFrom(row, "Total Units"));
   });
 
   // Dashboard categories. All Putaway activities roll into Inventory / Stock.
@@ -907,8 +909,9 @@ function renderDataPage() {
   }
 }
 function csvSafe(value) {
-  const text = String(value || "");
-  return /^[=+\-@\t\r]/.test(text) && !/^-?[\d,.]+$/.test(text) ? "'" + text : text;
+  const text = String(value ?? "");
+  // Protect against spreadsheet formula evaluation, including leading whitespace.
+  return /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? "'" + text : text;
 }
 function exportDataCsv() {
   const table=document.getElementById("data-orders-table");
@@ -1655,17 +1658,23 @@ async function loadImportFile(importKey, file) {
         raw: false
       });
     });
-    await saveWorkbook(importKey, file.name, buffer);
     const workbook = { fileName: file.name, sheetNames: parsed.SheetNames, sheets, recordCount: 0 };
+    const selectedSheet = chooseSheet(importKey);
+    const validation = selectedSheet
+      ? inspectSheet(sheets[selectedSheet], importDefinitions[importKey].required)
+      : { missing: importDefinitions[importKey].required, records: [] };
+    if (!selectedSheet || validation.missing.length) {
+      throw new Error("No worksheet contains all required columns: " + validation.missing.join(", "));
+    }
+    workbook.recordCount = validation.records.length;
+    // Preserve the previous saved workbook unless the new one validates and saves.
+    await saveWorkbook(importKey, file.name, buffer);
     importedWorkbooks[importKey] = workbook;
     invalidateAnalysisCaches();
-
-    const selectedSheet = chooseSheet(importKey);
-    workbook.recordCount = selectedSheet ? inspectSheet(sheets[selectedSheet], importDefinitions[importKey].required).records.length : 0;
     renderImportCard(importKey, workbook, selectedSheet);
   } catch (error) {
     console.error(error);
-    setImportMessage(card, "Could not save or read this file. Check browser storage space and file validity.", true);
+    setImportMessage(card, error.message || "Could not save or read this file. The previous saved workbook was kept.", true);
   }
 }
 
