@@ -59,9 +59,20 @@ function readWorkbook(buffer) {
   Object.values(workbook.Sheets).forEach(sheet => {
     Object.entries(sheet).forEach(([address, cell]) => {
       if (address.startsWith("!") || cell.t !== "n" || !cell.z || !XLSX.SSF.is_date(cell.z)) return;
-      const date = XLSX.SSF.parse_date_code(cell.v + 0.5 / 86400); // avoid 2:00 reading as 1:59
-      if (!date || cell.v < 1 || !(date.H || date.M)) return;
-      cell.w = `${date.m}/${date.d}/${date.y} ${date.H}:${String(date.M).padStart(2, "0")}`;
+      if (cell.v < 1) return;
+      const fraction = cell.v - Math.floor(cell.v);
+      if (fraction <= 0) return;
+      const totalSeconds = Math.round(fraction * 86400) % 86400;
+      const hour24 = Math.floor(totalSeconds / 3600);
+      const minute = Math.floor((totalSeconds % 3600) / 60);
+      const second = totalSeconds % 60;
+      const hour12 = hour24 % 12 || 12;
+      const suffix = hour24 >= 12 ? "PM" : "AM";
+      const secondsText = second ? ":" + String(second).padStart(2, "0") : "";
+      const time = hour12 + ":" + String(minute).padStart(2, "0") + secondsText + " " + suffix;
+      const date = XLSX.SSF.parse_date_code(Math.floor(cell.v));
+      if (!date) return;
+      cell.w = date.m + "/" + date.d + "/" + date.y + " " + time;
     });
   });
   return workbook;
@@ -438,17 +449,16 @@ function slaRuleDeadline(row, ruleName) {
   let days = rule.days;
   if (rule.type === "cutoff") {
     // With no time on the date, assume before the cutoff (the earlier deadline).
-    const time = announced.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?/i);
+    const time = announced.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?\b/i);
     let hour = time ? Number(time[1]) : 0;
-    if (time?.[3]) hour = (hour % 12) + (time[3].toLowerCase() === "p" ? 12 : 0);
+    if (time?.[3]) hour = (hour % 12) + (time[3].toUpperCase() === "PM" ? 12 : 0);
     // Exactly 2:00 PM and later use the after-cutoff value.
-    const afterCutoff = !!time && (hour > 14 || (hour === 14 && Number(time[2]) >= 0));
+    const afterCutoff = !!time && hour >= 14;
     days = afterCutoff ? rule.after : rule.before;
   }
   const date = new Date(from + "T12:00:00");
   date.setDate(date.getDate() + days);
-  const deadline = localDateKey(date);
-  return start && deadline < start ? start : deadline;
+  return localDateKey(date);
 }
 
 function calculateActualLabor(workDate = null) {
@@ -911,8 +921,11 @@ function renderDataPage() {
 }
 function csvSafe(value) {
   const text = String(value ?? "");
-  // Protect against spreadsheet formula evaluation, including leading whitespace.
-  return /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? "'" + text : text;
+  const normalized = text.trimStart();
+  const numericNegative = /^-(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized);
+  const formulaLike = /^[=+@]/.test(normalized)
+    || (normalized.startsWith("-") && !numericNegative);
+  return formulaLike ? "'" + text : text;
 }
 function exportDataCsv() {
   const table=document.getElementById("data-orders-table");
@@ -1621,22 +1634,29 @@ function renderImportCard(importKey, workbook, selectedSheet) {
   if (importKey === "shiftSchedule") renderStaffPage();
 }
 
-function chooseSheet(importKey, requestedSheet) {
-  const workbook = importedWorkbooks[importKey];
+function chooseSheet(importKey, requestedSheet, sourceWorkbook = importedWorkbooks[importKey]) {
+  const workbook = sourceWorkbook;
   const definition = importDefinitions[importKey];
   if (!workbook) return;
-  const preferred = definition.preferredSheet;
   if (requestedSheet && workbook.sheets[requestedSheet]) return requestedSheet;
-  if (preferred && workbook.sheets[preferred]) return preferred;
 
-  // Prefer a worksheet whose first row contains the expected headers.
-  const matching = workbook.sheetNames.find(name => inspectSheet(workbook.sheets[name], definition.required).missing.length === 0);
-  return matching || workbook.sheetNames[0];
+  // Prefer the configured sheet only when it actually contains the required headers.
+  const preferred = definition.preferredSheet;
+  if (preferred && workbook.sheets[preferred]
+      && inspectSheet(workbook.sheets[preferred], definition.required).missing.length === 0) {
+    return preferred;
+  }
+
+  // Otherwise select the first valid sheet; never silently accept an invalid first tab.
+  return workbook.sheetNames.find(name =>
+    inspectSheet(workbook.sheets[name], definition.required).missing.length === 0
+  );
 }
 
 async function loadImportFile(importKey, file) {
   if (!file) return;
   const card = document.querySelector(`[data-import="${importKey}"]`);
+  const fileInput = card.querySelector(".import-file-input");
   const extension = file.name.split(".").pop().toLowerCase();
   if (!["xlsx", "xls", "csv"].includes(extension)) {
     setImportMessage(card, "Unsupported file type. Choose .xlsx, .xls, or .csv.", true);
@@ -1660,7 +1680,7 @@ async function loadImportFile(importKey, file) {
       });
     });
     const workbook = { fileName: file.name, sheetNames: parsed.SheetNames, sheets, recordCount: 0 };
-    const selectedSheet = chooseSheet(importKey);
+    const selectedSheet = chooseSheet(importKey, undefined, workbook);
     const validation = selectedSheet
       ? inspectSheet(sheets[selectedSheet], importDefinitions[importKey].required)
       : { missing: importDefinitions[importKey].required, records: [] };
@@ -1673,8 +1693,10 @@ async function loadImportFile(importKey, file) {
     importedWorkbooks[importKey] = workbook;
     invalidateAnalysisCaches();
     renderImportCard(importKey, workbook, selectedSheet);
+    fileInput.value = "";
   } catch (error) {
     console.error(error);
+    fileInput.value = "";
     setImportMessage(card, error.message || "Could not save or read this file. The previous saved workbook was kept.", true);
   }
 }
