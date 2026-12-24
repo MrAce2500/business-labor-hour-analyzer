@@ -495,7 +495,7 @@ function calculateActualLabor(workDate = null) {
   });
 
   const departments = new Map();
-  const activeOrders = new Set(salesRows.map(row => String(valueFrom(row, "Order ID")).trim()).filter(Boolean)).size;
+  const activeOrders = new Set(salesRows.map(row => `${String(valueFrom(row, "Order ID")).trim()}|${String(valueFrom(row, "Client ID")).trim().toLowerCase()}`).filter(key => key !== "|")).size;
   let unsupportedChannelUnits = 0;
   const addWork = (department, client, units, order, slaField, ruleName) => {
     if (!units || units <= 0) return;
@@ -593,7 +593,7 @@ function calculateActualLabor(workDate = null) {
   const totalUnits = items.reduce((sum, item) => sum + item.units, 0);
   const result = {
     ready: true, items, totalHours, unmatchedUnits, totalUnits, activeOrders, unsupportedChannelUnits,
-    salesCount: salesRows.length,
+    salesCount: activeOrders,
     uphCount: uphRows.length,
     // Order-level records preserve separate Pick and Pack SLA timestamps alongside hours.
     orderLaborDetails: items.flatMap(item => item.orderWork.map(work => ({
@@ -799,7 +799,7 @@ function aggregateSalesOrderRows(rows) {
     const id = String(valueFrom(source, "Order ID")).trim();
     const client = String(valueFrom(source, "Client ID")).trim();
     const channel = String(valueFrom(source, "Channel")).trim();
-    const key = id ? `${id}| ${client.toLowerCase()}| ${channel.toLowerCase()}` : `__row_${index}`;
+    const key = id ? `${id}|${client.toLowerCase()}` : `__row_${index}`;
     if (!groups.has(key)) {
       groups.set(key, {...source});
       return;
@@ -812,6 +812,10 @@ function aggregateSalesOrderRows(rows) {
         target[normalizeHeader(field)] = numberValue(current) + numberValue(incoming);
       }
     });
+    const existingChannel = String(valueFrom(target, "Channel")).trim();
+    if (channel && !existingChannel.split(", ").includes(channel)) {
+      target.channel = existingChannel ? existingChannel + ", " + channel : channel;
+    }
     Object.entries(source).forEach(([field, value]) => {
       if ((target[field] === undefined || String(target[field]).trim() === "") && String(value ?? "").trim() !== "") {
         target[field] = value;
@@ -853,13 +857,15 @@ function renderDataPage() {
   const sourceById=new Map();
   sales.forEach(row=>{
     const id=String(valueFrom(row,"Order ID")).trim();
-    if(id&&!sourceById.has(id))sourceById.set(id,row);
+    const key=id+"|"+String(valueFrom(row,"Client ID")).trim().toLowerCase();
+    if(id&&!sourceById.has(key))sourceById.set(key,row);
   });
   const orderLabor=new Map();
   calculation.orderLaborDetails.forEach(item=>{
     const id=String(item.orderId||"").trim();
-    if(!orderLabor.has(id))orderLabor.set(id,{hoursByDept:{},unmatched:0,total:0});
-    const group=orderLabor.get(id);
+    const key=id+"|"+String(item.clientId||"").trim().toLowerCase();
+    if(!orderLabor.has(key))orderLabor.set(key,{hoursByDept:{},unmatched:0,total:0});
+    const group=orderLabor.get(key);
     if(item.laborHours!==null&&item.laborHours!==undefined){
       group.hoursByDept[item.department]=(group.hoursByDept[item.department]||0)+item.laborHours;
       group.total+=item.laborHours;
@@ -884,7 +890,8 @@ function renderDataPage() {
   const batch = visible.slice(orderOffset, orderOffset + orderRenderLimit);
   batch.forEach((source,index)=>{
     const id=String(valueFrom(source,"Order ID")).trim();
-    const labor=orderLabor.get(id)||{hoursByDept:{},unmatched:0,total:0};
+    const orderKey=id+"|"+String(valueFrom(source,"Client ID")).trim().toLowerCase();
+    const labor=orderLabor.get(orderKey)||{hoursByDept:{},unmatched:0,total:0};
     const row=orderBody.insertRow();
     if(labor.unmatched>0)row.classList.add("has-unmatched");
     const values=[
@@ -911,13 +918,13 @@ function renderDataPage() {
     if (orderWrap.scrollTop + orderWrap.clientHeight >= orderWrap.scrollHeight - 120 && orderOffset < visible.length) appendOrderRows();
   }
   detailBody.replaceChildren();
-  const visibleIds=new Set(renderedOrders.map(row=>String(valueFrom(row,"Order ID")).trim()));
+  const visibleIds=new Set(renderedOrders.map(row=>String(valueFrom(row,"Order ID")).trim()+"|"+String(valueFrom(row,"Client ID")).trim().toLowerCase()));
   let detailCount=0;
   const detailRenderLimit = 500;
   calculation.orderLaborDetails.some(item=>{
-    if(!visibleIds.has(String(item.orderId||"").trim()))return false;
+    if(!visibleIds.has(String(item.orderId||"").trim()+"|"+String(item.clientId||"").trim().toLowerCase()))return false;
     if(detailCount >= detailRenderLimit) return true;
-    const source=sourceById.get(String(item.orderId||"").trim())||{};
+    const source=sourceById.get(String(item.orderId||"").trim()+"|"+String(item.clientId||"").trim().toLowerCase())||{};
     const row=detailBody.insertRow();
     if(item.laborHours===null||item.laborHours===undefined)row.classList.add("has-unmatched");
     [
