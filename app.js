@@ -495,7 +495,7 @@ function calculateActualLabor(workDate = null) {
   });
 
   const departments = new Map();
-  let activeOrders = 0;
+  const activeOrders = new Set(salesRows.map(row => String(valueFrom(row, "Order ID")).trim()).filter(Boolean)).size;
   let unsupportedChannelUnits = 0;
   const addWork = (department, client, units, order, slaField, ruleName) => {
     if (!units || units <= 0) return;
@@ -530,7 +530,6 @@ function calculateActualLabor(workDate = null) {
     const channel = channelCategory(valueFrom(row, "Channel"));
     const picked = numberValue(valueFrom(row, "Picked Units"));
     const packed = numberValue(valueFrom(row, "Packed Units"));
-    if (picked > 0 || packed > 0 || ((channel === "Returns Web" || channel === "Returns Wholesale" || channel === "Receiving") && numberValue(valueFrom(row, "Total Units")) > 0)) activeOrders += 1;
     if (channel === "Retail" || channel === "Web" || channel === "Wholesale" || channel === "Wholesale+VAS") {
       const pickPackChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
       // Retail has no row on the SLA page, so it needs dates in the workbook.
@@ -793,6 +792,34 @@ function clientNameOf(row) {
 function announcedDateOf(row) {
   return dateKey(valueFrom(row,"Date Announced","Announced Date","Date Announced to Warehouse","Create Date"));
 }
+
+function aggregateSalesOrderRows(rows) {
+  const groups = new Map();
+  rows.forEach((source, index) => {
+    const id = String(valueFrom(source, "Order ID")).trim();
+    const client = String(valueFrom(source, "Client ID")).trim();
+    const channel = String(valueFrom(source, "Channel")).trim();
+    const key = id ? `${id}| ${client.toLowerCase()}| ${channel.toLowerCase()}` : `__row_${index}`;
+    if (!groups.has(key)) {
+      groups.set(key, {...source});
+      return;
+    }
+    const target = groups.get(key);
+    ["Total Units", "Picked Units", "Packed Units"].forEach(field => {
+      const current = valueFrom(target, field);
+      const incoming = valueFrom(source, field);
+      if (String(incoming).trim() !== "") {
+        target[normalizeHeader(field)] = numberValue(current) + numberValue(incoming);
+      }
+    });
+    Object.entries(source).forEach(([field, value]) => {
+      if ((target[field] === undefined || String(target[field]).trim() === "") && String(value ?? "").trim() !== "") {
+        target[field] = value;
+      }
+    });
+  });
+  return [...groups.values()];
+}
 let loadAllOrderRows = null;
 function renderDataPage() {
   loadAllOrderRows = null;
@@ -800,7 +827,7 @@ function renderDataPage() {
   const detailBody=document.querySelector("#data-calculations-table tbody");
   const sourceTable=document.getElementById("data-source-table");
   if(!orderBody||!detailBody||!sourceTable) return;
-  const sales=allWorkbookRowsAsObjects("salesOrders").filter(row=>!isCancelledOrder(row));
+  const sales=aggregateSalesOrderRows(allWorkbookRowsAsObjects("salesOrders").filter(row=>!isCancelledOrder(row)));
   const uph=allWorkbookRowsAsObjects("uphValues");
   if(!sales.length){
     document.getElementById("data-order-count").textContent="0";
