@@ -1573,6 +1573,22 @@ function renderDailySchedule(date) {
       : " All labor hours with valid UPH and date information fit within the current schedule.");
 }
 
+function alignDashboardDateWithAvailableWork() {
+  const input = document.getElementById("analysis-date");
+  if (!input) return;
+  const rows = allWorkbookRowsAsObjects("salesOrders").filter(row => !isCancelledOrder(row));
+  const availableDates = [...new Set(rows
+    .map(row => dateKey(valueFrom(row, "Start Date")))
+    .filter(Boolean))].sort();
+  if (!availableDates.length) return;
+  // Keep the user's selected date when it actually has work.
+  if (input.value && rows.some(row => dateKey(valueFrom(row, "Start Date")) === input.value)) return;
+  const today = localDateKey(new Date());
+  const nextDate = availableDates.find(date => date >= today);
+  // Prefer the next scheduled work date; if all work is historical, show the latest work date.
+  input.value = nextDate || availableDates[availableDates.length - 1];
+}
+
 function updateDashboard() {
   const loaded = Object.keys(importedWorkbooks).length;
   const totalRecords = Object.values(importedWorkbooks).reduce((sum, item) => sum + item.recordCount, 0);
@@ -1609,6 +1625,7 @@ function updateDashboard() {
       list.appendChild(row);
     });
   }
+  alignDashboardDateWithAvailableWork();
   updateDailyDashboard();
   // Keep the weekly report in sync when imports finish restoring or change
   // while the user is already viewing the Weekly Workload page.
