@@ -98,9 +98,7 @@ async function restoreSavedImports() {
         importedWorkbooks[importKey] = workbook;
         invalidateAnalysisCaches();
         const selectedSheet = chooseSheet(importKey);
-        workbook.recordCount = selectedSheet
-          ? inspectSheet(sheets[selectedSheet], importDefinitions[importKey].required).records.length
-          : 0;
+        workbook.recordCount = allWorkbookRowsAsObjects(importKey).length;
         renderImportCard(importKey, workbook, selectedSheet);
       } catch (workbookError) {
         console.error(`Could not restore ${importKey}:`, workbookError);
@@ -343,8 +341,9 @@ function rowsAsObjects(rows) {
     .map(row => Object.fromEntries(headers.map((header, index) => [normalizeHeader(header), row[index] ?? ""])));
 }
 
-// Analysis reads every worksheet. The selector controls only the preview.
-// Duplicate order IDs and duplicate client/department UPH entries are counted once.
+// Analysis combines every relevant worksheet. Preview selection never limits calculations.
+// Sales rows are deduplicated only when the entire normalized row is identical:
+// an Order ID can legitimately appear on multiple rows (for example, line items).
 function allWorkbookRowsAsObjects(importKey) {
   const workbook = importedWorkbooks[importKey];
   if (!workbook) return [];
@@ -353,18 +352,31 @@ function allWorkbookRowsAsObjects(importKey) {
   const combined = [];
   const seen = new Set();
   for (const sheetName of workbook.sheetNames) {
-    const rows = rowsAsObjects(workbook.sheets[sheetName] || []);
+    const sheetRows = workbook.sheets[sheetName] || [];
+    const headers = (sheetRows[0] || []).map(normalizeHeader);
+    // Ignore unrelated worksheets instead of interpreting summary/report tabs as records.
+    if (importKey === "salesOrders"
+        && !["order id", "client id", "channel"].every(header => headers.includes(header))) continue;
+    if (importKey === "uphValues"
+        && !["client id", "uph goal"].every(header => headers.includes(header))) continue;
+    const rows = rowsAsObjects(sheetRows);
     for (const row of rows) {
       // Department-specific UPH tabs often encode the department in the tab name.
       if (importKey === "uphValues" && !String(valueFrom(row, "Department")).trim()
           && !/^all departments( flat)?$/i.test(sheetName.trim())) {
         row.department = sheetName.trim();
       }
-      const identity = importKey === "salesOrders"
-        ? String(valueFrom(row, "Order ID")).trim()
-        : importKey === "uphValues"
-          ? `${String(valueFrom(row, "Client ID")).trim().toLowerCase()}|${String(valueFrom(row, "Department")).trim().toLowerCase()}`
-          : "";
+      let identity = "";
+      if (importKey === "salesOrders") {
+        identity = JSON.stringify(Object.keys(row).sort().map(key => [key, row[key]]));
+      } else if (importKey === "uphValues") {
+        identity = [
+          String(valueFrom(row, "Client ID")).trim().toLowerCase(),
+          String(valueFrom(row, "Department")).trim().toLowerCase(),
+          String(valueFrom(row, "Tier")).trim().toLowerCase(),
+          String(valueFrom(row, "UPH Goal")).trim()
+        ].join("|");
+      }
       if (identity && seen.has(identity)) continue;
       if (identity) seen.add(identity);
       combined.push(row);
@@ -790,16 +802,16 @@ function renderDataPage() {
   if(!orderBody||!detailBody||!sourceTable) return;
   const sales=allWorkbookRowsAsObjects("salesOrders").filter(row=>!isCancelledOrder(row));
   const uph=allWorkbookRowsAsObjects("uphValues");
-  if(!sales.length||!uph.length){
-    document.getElementById("data-order-count").textContent=sales.length.toLocaleString();
+  if(!sales.length){
+    document.getElementById("data-order-count").textContent="0";
     document.getElementById("data-total-volume").textContent="—";
-    document.getElementById("data-total-hours").textContent="—";
+    document.getElementById("data-total-hours").textContent=uph.length?"0.00":"UPH missing";
     document.getElementById("data-unmatched-units").textContent="—";
     orderBody.replaceChildren();
     const row=orderBody.insertRow();const cell=row.insertCell();cell.colSpan=16;cell.className="empty-state";
-    cell.textContent="Import Sales Orders and UPH Values to see order-level labor calculations.";
-    detailBody.replaceChildren();const detailRow=detailBody.insertRow();const detailCell=detailRow.insertCell();detailCell.colSpan=10;detailCell.className="empty-state";detailCell.textContent="Both source workbooks are required to calculate labor hours.";
-    sourceTable.replaceChildren();const sourceRow=sourceTable.insertRow();const sourceCell=sourceRow.insertCell();sourceCell.className="empty-state";sourceCell.textContent=sales.length?"Import UPH Values to calculate labor.":"Import Sales Orders to inspect source fields.";
+    cell.textContent="Import Sales Orders to display the order register. UPH Values are only needed to calculate labor hours.";
+    detailBody.replaceChildren();const detailRow=detailBody.insertRow();const detailCell=detailRow.insertCell();detailCell.colSpan=10;detailCell.className="empty-state";detailCell.textContent="Import Sales Orders to display order-level activity.";
+    sourceTable.replaceChildren();const sourceRow=sourceTable.insertRow();const sourceCell=sourceRow.insertCell();sourceCell.className="empty-state";sourceCell.textContent="Import Sales Orders to inspect source fields.";
     document.getElementById("data-visible-count").textContent="";
     return;
   }
@@ -809,8 +821,8 @@ function renderDataPage() {
   const totalVolume=sales.reduce((sum,row)=>sum+volumeOf(row),0);
   document.getElementById("data-order-count").textContent=sales.length.toLocaleString();
   document.getElementById("data-total-volume").textContent=totalVolume.toLocaleString(undefined,{maximumFractionDigits:2});
-  document.getElementById("data-total-hours").textContent=displayNumber(calculation.totalHours);
-  document.getElementById("data-unmatched-units").textContent=calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
+  document.getElementById("data-total-hours").textContent=uph.length?displayNumber(calculation.totalHours):"UPH missing";
+  document.getElementById("data-unmatched-units").textContent=uph.length?calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2}):"UPH missing";
   const sourceById=new Map();
   sales.forEach(row=>{
     const id=String(valueFrom(row,"Order ID")).trim();
@@ -1646,7 +1658,8 @@ function renderImportCard(importKey, workbook, selectedSheet) {
   selector.value = selectedSheet || "";
   selector.disabled = workbook.sheetNames.length === 0;
   card.querySelector(".import-filename").textContent = workbook.fileName;
-  card.querySelector(".import-records").textContent = `${records.length.toLocaleString()} records`;
+  workbook.recordCount = allWorkbookRowsAsObjects(importKey).length;
+  card.querySelector(".import-records").textContent = `${workbook.recordCount.toLocaleString()} records across valid worksheets`;
   setImportMessage(card, missing.length
     ? `Workbook loaded · Missing columns: ${missing.join(", ")}`
     : "Workbook loaded · Required headers recognized", missing.length > 0);
@@ -1710,11 +1723,11 @@ async function loadImportFile(importKey, file) {
     if (!selectedSheet || validation.missing.length) {
       throw new Error("No worksheet contains all required columns: " + validation.missing.join(", "));
     }
-    workbook.recordCount = validation.records.length;
     // Preserve the previous saved workbook unless the new one validates and saves.
     await saveWorkbook(importKey, file.name, buffer);
     importedWorkbooks[importKey] = workbook;
     invalidateAnalysisCaches();
+    workbook.recordCount = allWorkbookRowsAsObjects(importKey).length;
     renderImportCard(importKey, workbook, selectedSheet);
     fileInput.value = "";
   } catch (error) {
@@ -1775,8 +1788,8 @@ document.querySelectorAll("[data-import]").forEach(card => {
     const workbook = importedWorkbooks[importKey];
     if (!workbook) return;
     const { missing, records } = inspectSheet(workbook.sheets[selector.value] || [], importDefinitions[importKey].required);
-    workbook.recordCount = records.length;
-    card.querySelector(".import-records").textContent = `${records.length.toLocaleString()} records`;
+    workbook.recordCount = allWorkbookRowsAsObjects(importKey).length;
+    card.querySelector(".import-records").textContent = `${workbook.recordCount.toLocaleString()} records across valid worksheets`;
     updateDashboard();
     if (missing.length) {
       setImportMessage(card, "Worksheet selected · Check required columns", true);
