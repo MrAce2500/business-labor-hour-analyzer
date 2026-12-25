@@ -746,7 +746,7 @@ function updateDailyDashboard() {
   document.getElementById("daily-order-count").textContent = calculation.activeOrders.toLocaleString();
   document.getElementById("daily-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("daily-calculation-note").textContent =
-    `${calculation.salesCount.toLocaleString()} orders have a Start Date of ${dateLabel}. This is the raw start-date workload; the recommendation section below separately schedules Pick/Pack against their SLA deadlines. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside mapped labor calculations.`;
+    `${calculation.salesCount.toLocaleString()} orders have a Start Date of ${dateLabel}. SLA scheduling is temporarily disabled; hours remain on the Sales Orders Start Date. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside mapped labor calculations.`;
   const departments = ["Inventory / Stock", "Picking", "Packing", "Receiving", "Returns"];
   const actualByDept = new Map(calculation.items.map(item => [item.department, item.hours]));
   const forecast = calculateForecastLabor(selectedDate);
@@ -1470,44 +1470,36 @@ function schedulePickPackWork() {
 }
 
 function renderDailySchedule(date) {
+  // Dashboard mode: show raw workload on the Sales Orders Start Date.
+  // Do not redistribute hours across SLA windows here.
   const body = document.querySelector("#schedule-table tbody");
   const summary = document.getElementById("schedule-summary");
   const note = document.getElementById("schedule-note");
   if (!body || !summary || !note) return;
   body.replaceChildren();
   summary.replaceChildren();
-
-  const plan = schedulePickPackWork();
-  if (!plan.ready) {
-    note.textContent = plan.reasons.join(" ");
+  const calculation = calculateActualLabor(date);
+  if (!calculation.ready) {
+    note.textContent = calculation.reason || "No Sales Orders are available for this date.";
     return;
   }
-
+  const byDepartment = new Map(calculation.items.map(item => [item.department, item]));
   STAFF_DEPARTMENTS.forEach(department => {
-    const allocation = plan.allocations.get(date + "|" + department);
-    const required = allocation?.hours || 0;
+    const item = byDepartment.get(department);
+    const actual = item?.hours || 0;
     const capacity = currentCapacity(date, department);
-    const remaining = capacity-required;
-
-    let status = required === 0
-      ? (capacity > 0 ? "No scheduled workload" : "No staff entered")
-      : remaining >= -0.0001 ? "Within capacity" : "Capacity exceeded";
-
+    const remaining = capacity - actual;
     const row = body.insertRow();
     [
-      department,
-      required.toFixed(2),
-      capacity.toFixed(2),
+      department, actual.toFixed(2), capacity.toFixed(2),
       remaining >= 0 ? remaining.toFixed(2) + " available" : Math.abs(remaining).toFixed(2) + " over",
-      status
-    ].forEach(value => row.insertCell().textContent=value);
+      item ? (item.unmatchedUnits > 0 ? "Partially matched" : "Calculated") : "No volume on this Start Date"
+    ].forEach(value => row.insertCell().textContent = value);
   });
-
   const cards = [
-    ["SCHEDULED HOURS", plan.scheduledHours.toFixed(2)],
-    ["UNSCHEDULED HOURS", plan.unscheduled.toFixed(2)],
-    ["WEEKEND PLAN HOURS", plan.weekendHours.toFixed(2)],
-    ["SLA TASKS IN PLAN", String(plan.taskCount)]
+    ["START-DATE LABOR HOURS", calculation.totalHours.toFixed(2)],
+    ["UNMATCHED UNITS", calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2})],
+    ["SALES ORDER LINES", String(calculation.salesCount)]
   ];
   cards.forEach(([label,value]) => {
     const card=document.createElement("div");
@@ -1519,19 +1511,7 @@ function renderDailySchedule(date) {
     card.append(small,strong);
     summary.append(card);
   });
-
-  const weekendText = plan.weekendHours > 0.01
-    ? " Weekend work is used only after eligible weekday capacity is exhausted."
-    : " No weekend capacity is currently needed for scheduled SLA work.";
-  const issueText = plan.reasons.length
-    ? " Data needing attention: " + plan.reasons.slice(0,6).join(" ") 
-    : "";
-  note.textContent =
-    "Summary metrics above cover the full loaded order plan; the table shows allocations for the selected date. Work is scheduled between its Start Date and its SLA deadline. The optimizer prioritizes weekdays, then balances work toward the least-utilized eligible days. " +
-    weekendText.trim() + issueText +
-    (plan.unscheduled > 0.01
-      ? " " + plan.unscheduled.toFixed(2) + " labor hours could not be placed within the available capacity and date constraints."
-      : " All labor hours with valid UPH and date information fit within the current schedule.");
+  note.textContent = "SLA scheduling is temporarily disabled on the dashboard. All actual labor remains on the Sales Orders Start Date; no work is spread to later dates. Capacity is compared against that date's raw workload only.";
 }
 
 function updateDashboard() {
