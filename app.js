@@ -7,7 +7,7 @@ const importDefinitions = {
   },
   uphValues: {
     title: "UPH Values",
-    required: ["Department", "Client ID", "UPH Goal", "Stretch Goal", "Tier"],
+    required: ["Department", "Client ID", "UPH Goal"],
     preferredSheet: "All Departments (Flat)"
   },
   shiftSchedule: {
@@ -373,7 +373,6 @@ function allWorkbookRowsAsObjects(importKey) {
         identity = [
           String(valueFrom(row, "Client ID")).trim().toLowerCase(),
           String(valueFrom(row, "Department")).trim().toLowerCase(),
-          String(valueFrom(row, "Tier")).trim().toLowerCase(),
           String(valueFrom(row, "UPH Goal")).trim()
         ].join("|");
       }
