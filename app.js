@@ -350,36 +350,22 @@ function allWorkbookRowsAsObjects(importKey) {
   const cached = workbookRowsCache.get(workbook);
   if (cached?.[importKey]) return cached[importKey];
   const combined = [];
-  const seen = new Set();
   for (const sheetName of workbook.sheetNames) {
     const sheetRows = workbook.sheets[sheetName] || [];
     const headers = (sheetRows[0] || []).map(normalizeHeader);
-    // Ignore unrelated worksheets instead of interpreting summary/report tabs as records.
     if (importKey === "salesOrders"
         && !["order id", "client id", "channel"].every(header => headers.includes(header))) continue;
     if (importKey === "uphValues"
         && !["client id", "uph goal"].every(header => headers.includes(header))) continue;
     const rows = rowsAsObjects(sheetRows);
-    for (const row of rows) {
-      // Department-specific UPH tabs often encode the department in the tab name.
+    rows.forEach((row, index) => {
       if (importKey === "uphValues" && !String(valueFrom(row, "Department")).trim()
-          && !/^all departments( flat)?$/i.test(sheetName.trim())) {
-        row.department = sheetName.trim();
-      }
-      let identity = "";
-      if (importKey === "salesOrders") {
-        identity = JSON.stringify(Object.keys(row).sort().map(key => [key, row[key]]));
-      } else if (importKey === "uphValues") {
-        identity = [
-          String(valueFrom(row, "Client ID")).trim().toLowerCase(),
-          String(valueFrom(row, "Department")).trim().toLowerCase(),
-          String(valueFrom(row, "UPH Goal")).trim()
-        ].join("|");
-      }
-      if (identity && seen.has(identity)) continue;
-      if (identity) seen.add(identity);
+          && !/^all departments( flat)?$/i.test(sheetName.trim())) row.department = sheetName.trim();
+      row._sourceSheet = sheetName;
+      row._sourceRow = index + 2;
+      row._sourceKey = importKey + "|" + sheetName + "|" + (index + 2);
       combined.push(row);
-    }
+    });
   }
   const nextCache = cached || {};
   nextCache[importKey] = combined;
@@ -513,7 +499,7 @@ function calculateActualLabor(workDate = null) {
   const uphRateIndex = buildUPHRateIndex(uphRows);
 
   const departments = new Map();
-  const activeOrders = new Set(salesRows.map(row => `${String(valueFrom(row, "Order ID")).trim()}|${String(valueFrom(row, "Client ID")).trim().toLowerCase()}`).filter(key => key !== "|")).size;
+  const activeOrders = salesRows.length;
   let unsupportedChannelUnits = 0;
   const addWork = (department, client, units, order, slaField, ruleName) => {
     if (!units || units <= 0) return;
@@ -526,6 +512,9 @@ function calculateActualLabor(workDate = null) {
     const match = resolveUPHRate(uphRateIndex, client, department);
     const rate = match.rate;
     item.orderWork.push({
+      sourceKey: order._sourceKey || "",
+      sourceSheet: order._sourceSheet || "",
+      sourceRow: order._sourceRow || null,
       orderId: String(valueFrom(order, "Order ID")).trim(),
       startDate: dateKey(valueFrom(order, "Start Date")),
       clientId: String(client || "").trim(),
@@ -811,35 +800,8 @@ function announcedDateOf(row) {
 }
 
 function aggregateSalesOrderRows(rows) {
-  const groups = new Map();
-  rows.forEach((source, index) => {
-    const id = String(valueFrom(source, "Order ID")).trim();
-    const client = String(valueFrom(source, "Client ID")).trim();
-    const channel = String(valueFrom(source, "Channel")).trim();
-    const key = id ? `${id}|${client.toLowerCase()}` : `__row_${index}`;
-    if (!groups.has(key)) {
-      groups.set(key, {...source});
-      return;
-    }
-    const target = groups.get(key);
-    ["Total Units", "Picked Units", "Packed Units"].forEach(field => {
-      const current = valueFrom(target, field);
-      const incoming = valueFrom(source, field);
-      if (String(incoming).trim() !== "") {
-        target[normalizeHeader(field)] = numberValue(current) + numberValue(incoming);
-      }
-    });
-    const existingChannel = String(valueFrom(target, "Channel")).trim();
-    if (channel && !existingChannel.split(", ").includes(channel)) {
-      target.channel = existingChannel ? existingChannel + ", " + channel : channel;
-    }
-    Object.entries(source).forEach(([field, value]) => {
-      if ((target[field] === undefined || String(target[field]).trim() === "") && String(value ?? "").trim() !== "") {
-        target[field] = value;
-      }
-    });
-  });
-  return [...groups.values()];
+  // Preserve one register entry per imported source line. Order IDs do not combine rows.
+  return rows;
 }
 let loadAllOrderRows = null;
 function renderDataPage() {
@@ -848,7 +810,7 @@ function renderDataPage() {
   const detailBody=document.querySelector("#data-calculations-table tbody");
   const sourceTable=document.getElementById("data-source-table");
   if(!orderBody||!detailBody||!sourceTable) return;
-  const sales=aggregateSalesOrderRows(allWorkbookRowsAsObjects("salesOrders").filter(row=>!isCancelledOrder(row)));
+  const sales=allWorkbookRowsAsObjects("salesOrders").filter(row=>!isCancelledOrder(row));
   const uph=allWorkbookRowsAsObjects("uphValues");
   if(!sales.length){
     document.getElementById("data-order-count").textContent="0";
