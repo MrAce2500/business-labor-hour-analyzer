@@ -396,36 +396,31 @@ function valueFrom(row, ...names) {
   return "";
 }
 
-function normalizeUPHDepartment(value) { return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, ""); }
+function normalizeUPHDepartment(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+// UPH Goal is the actual operating rate. Tier and Stretch Goal are ignored.
 function buildUPHRateIndex(rows) {
   const index = new Map();
   rows.forEach(row => {
     const client = String(valueFrom(row, "Client ID")).trim().toLowerCase();
     const department = normalizeUPHDepartment(valueFrom(row, "Department"));
     const rate = numberValue(valueFrom(row, "UPH Goal"));
-    const tier = String(valueFrom(row, "Tier", "Client Tier", "UPH Tier")).trim().toLowerCase();
     if (!client || !department || !(rate > 0)) return;
     const key = client + "|" + department;
-    if (!index.has(key)) index.set(key, { allRates: new Set(), tierRates: new Map() });
-    const entry = index.get(key); entry.allRates.add(rate);
-    if (tier) { if (!entry.tierRates.has(tier)) entry.tierRates.set(tier, new Set()); entry.tierRates.get(tier).add(rate); }
+    if (!index.has(key)) index.set(key, new Set());
+    index.get(key).add(rate);
   });
   return index;
 }
-function resolveUPHRate(index, clientValue, departmentValue, sourceRow) {
+function resolveUPHRate(index, clientValue, departmentValue) {
   const client = String(clientValue ?? "").trim().toLowerCase();
   const department = normalizeUPHDepartment(departmentValue);
-  const entry = index.get(client + "|" + department);
-  if (!entry) return { rate: null, status: "missing", reason: "No UPH row matches this client and activity." };
-  const requestedTier = String(valueFrom(sourceRow || {}, "Tier", "Client Tier", "UPH Tier")).trim().toLowerCase();
-  if (requestedTier) {
-    const tierRates = entry.tierRates.get(requestedTier);
-    if (!tierRates?.size) return { rate: null, status: "tier-missing", reason: "No UPH row matches the order's tier." };
-    if (tierRates.size > 1) return { rate: null, status: "ambiguous", reason: "Multiple UPH Goals exist for this client, activity, and tier." };
-    return { rate: [...tierRates][0], status: "matched", reason: "" };
-  }
-  if (entry.allRates.size > 1) return { rate: null, status: "ambiguous", reason: "Multiple tier-specific UPH Goals exist, but this source row has no tier to select one." };
-  return { rate: [...entry.allRates][0], status: "matched", reason: "" };
+  const rates = index.get(client + "|" + department);
+  if (!rates?.size) return { rate: null, status: "missing", reason: "No UPH Goal matches this client and activity." };
+  if (rates.size > 1) return { rate: null, status: "ambiguous", reason: "Multiple different UPH Goal values exist for this client and activity." };
+  return { rate: [...rates][0], status: "matched", reason: "" };
 }
 
 function numberValue(value) {
@@ -529,7 +524,7 @@ function calculateActualLabor(workDate = null) {
     });
     const item = departments.get(department);
     item.units += units;
-    const match = resolveUPHRate(uphRateIndex, client, department, order);
+    const match = resolveUPHRate(uphRateIndex, client, department);
     const rate = match.rate;
     item.orderWork.push({
       orderId: String(valueFrom(order, "Order ID")).trim(),
@@ -641,7 +636,7 @@ function calculateForecastLabor(workDate) {
   const uphRateIndex = buildUPHRateIndex(uphRows);
   const add = (client, activity, units, category, sourceRow) => {
     if (!(units > 0)) return;
-    const match = resolveUPHRate(uphRateIndex, client, activity, sourceRow);
+    const match = resolveUPHRate(uphRateIndex, client, activity);
     if (match.rate) hours.set(category, (hours.get(category) || 0) + units / match.rate);
     else unmatchedUnits += units;
   };
