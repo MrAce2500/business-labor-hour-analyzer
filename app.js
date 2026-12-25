@@ -833,16 +833,11 @@ function renderDataPage() {
   document.getElementById("data-total-volume").textContent=totalVolume.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("data-total-hours").textContent=uph.length?displayNumber(calculation.totalHours):"UPH missing";
   document.getElementById("data-unmatched-units").textContent=uph.length?calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2}):"UPH missing";
-  const sourceById=new Map();
-  sales.forEach(row=>{
-    const id=String(valueFrom(row,"Order ID")).trim();
-    const key=id+"|"+String(valueFrom(row,"Client ID")).trim().toLowerCase();
-    if(id&&!sourceById.has(key))sourceById.set(key,row);
-  });
+  const sourceByKey=new Map(sales.map(row=>[row._sourceKey,row]));
   const orderLabor=new Map();
   calculation.orderLaborDetails.forEach(item=>{
-    const id=String(item.orderId||"").trim();
-    const key=id+"|"+String(item.clientId||"").trim().toLowerCase();
+    const key=item.sourceKey;
+    if(!key)return;
     if(!orderLabor.has(key))orderLabor.set(key,{hoursByDept:{},unmatched:0,total:0});
     const group=orderLabor.get(key);
     if(item.laborHours!==null&&item.laborHours!==undefined){
@@ -869,8 +864,7 @@ function renderDataPage() {
   const batch = visible.slice(orderOffset, orderOffset + orderRenderLimit);
   batch.forEach((source,index)=>{
     const id=String(valueFrom(source,"Order ID")).trim();
-    const orderKey=id+"|"+String(valueFrom(source,"Client ID")).trim().toLowerCase();
-    const labor=orderLabor.get(orderKey)||{hoursByDept:{},unmatched:0,total:0};
+    const labor=orderLabor.get(source._sourceKey)||{hoursByDept:{},unmatched:0,total:0};
     const row=orderBody.insertRow();
     if(labor.unmatched>0)row.classList.add("has-unmatched");
     const values=[
@@ -897,25 +891,31 @@ function renderDataPage() {
     if (orderWrap.scrollTop + orderWrap.clientHeight >= orderWrap.scrollHeight - 120 && orderOffset < visible.length) appendOrderRows();
   }
   detailBody.replaceChildren();
-  const visibleIds=new Set(renderedOrders.map(row=>String(valueFrom(row,"Order ID")).trim()+"|"+String(valueFrom(row,"Client ID")).trim().toLowerCase()));
-  let detailCount=0;
-  const detailRenderLimit = 500;
-  calculation.orderLaborDetails.some(item=>{
-    if(!visibleIds.has(String(item.orderId||"").trim()+"|"+String(item.clientId||"").trim().toLowerCase()))return false;
-    if(detailCount >= detailRenderLimit) return true;
-    const source=sourceById.get(String(item.orderId||"").trim()+"|"+String(item.clientId||"").trim().toLowerCase())||{};
-    const row=detailBody.insertRow();
-    if(item.laborHours===null||item.laborHours===undefined)row.classList.add("has-unmatched");
-    [
-      item.orderId,orderTypeOf(source),clientNameOf(source),announcedDateOf(source),
-      (item.activity||item.department),item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
-      item.uph===null?"Missing":displayNumber(item.uph),item.laborHours===null?"—":displayNumber(item.laborHours),
-      item.slaDeadline||"—",item.uph===null?(item.rateMatchReason||"UPH missing"):"Matched"
-    ].forEach(value=>dataCell(row,value));
-    detailCount++;
-    return false;
-  });
-  if(!detailCount){const row=detailBody.insertRow();const cell=row.insertCell();cell.colSpan=10;cell.className="empty-state";cell.textContent="No mapped labor activity found for the selected orders.";}
+  const visibleKeys=new Set(visible.map(row=>row._sourceKey));
+  const detailRows=calculation.orderLaborDetails.filter(item=>visibleKeys.has(item.sourceKey));
+  detailBody.replaceChildren();
+  let detailOffset=0;
+  const detailBatchSize=500;
+  const appendDetailRows=()=>{
+    const batch=detailRows.slice(detailOffset,detailOffset+detailBatchSize);
+    batch.forEach(item=>{
+      const source=sourceByKey.get(item.sourceKey)||{};
+      const row=detailBody.insertRow();
+      if(item.laborHours===null||item.laborHours===undefined)row.classList.add("has-unmatched");
+      [
+        item.orderId,orderTypeOf(source),clientNameOf(source),announcedDateOf(source),
+        (item.activity||item.department),item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
+        item.uph===null?"Missing":displayNumber(item.uph),item.laborHours===null?"—":displayNumber(item.laborHours),
+        item.slaDeadline||"—",item.uph===null?(item.rateMatchReason||"UPH missing"):"Matched",
+        item.sourceSheet||"—",item.sourceRow||"—"
+      ].forEach(value=>dataCell(row,value));
+    });
+    detailOffset+=batch.length;
+  };
+  appendDetailRows();
+  const detailWrap=document.querySelector("#data-calculations-table").closest(".data-table-wrap");
+  if(detailWrap)detailWrap.onscroll=()=>{if(detailWrap.scrollTop+detailWrap.clientHeight>=detailWrap.scrollHeight-120&&detailOffset<detailRows.length)appendDetailRows();};
+  if(!detailRows.length){const row=detailBody.insertRow();const cell=row.insertCell();cell.colSpan=12;cell.className="empty-state";cell.textContent="No mapped labor activity found for the selected source lines.";}
   const workbook=importedWorkbooks.salesOrders;
   const sheetName=workbook?.sheetNames?.find(name=>(workbook.sheets[name]||[]).length>0);
   const rawRows=sheetName?workbook.sheets[sheetName]:[];
@@ -1149,79 +1149,55 @@ function staffDepartmentCategory(value) {
   return null;
 }
 function importStaffFromShiftWorkbook() {
-  const w = importedWorkbooks.shiftSchedule,
-    status = document.getElementById("staff-import-status");
+  const w = importedWorkbooks.shiftSchedule;
+  const status = document.getElementById("staff-import-status");
   if (!w) {
-    if (status)
-      status.textContent = "Import the Shift Schedule workbook on the Imports page first.";
+    if (status) status.textContent = "Import the Shift Schedule workbook on the Imports page first.";
     return;
   }
-  const preferred = ["Staffing List", "Shift Summary"],
-    ordered = [
-      ...preferred.filter((n) => w.sheets[n]),
-      ...w.sheetNames.filter((n) => !preferred.includes(n)),
-    ],
-    heads = [
-      "Headcount",
-      "Staff on Hand",
-      "Staff",
-      "Employees",
-      "Employee Count",
-      "Staff Count",
-      "Total Headcount",
-      "Total Staff",
-    ];
-  let selected = null;
-  for (const sheetName of ordered) {
-    const rows = rowsAsObjects(w.sheets[sheetName] || []);
-    if (!rows.length) continue;
-    const first = rows[0];
-    if (
-      ["Department", "Department Name", "Work Area"].some((n) =>
-        Object.hasOwn(first, normalizeHeader(n)),
-      ) &&
-      heads.some((n) => Object.hasOwn(first, normalizeHeader(n)))
-    ) {
-      selected = { sheetName, rows };
-      break;
-    }
-  }
-  if (!selected) {
-    if (status)
-      status.textContent =
-        "Could not find a staffing sheet with Department and Headcount columns. Check the workbook preview.";
+  const sheetName = w.sheetNames[1];
+  if (!sheetName) {
+    if (status) status.textContent = "The Shift Schedule workbook does not contain a second worksheet.";
     return;
   }
-  const totals = Object.fromEntries(STAFF_DEPARTMENTS.map((n) => [n, 0])),
-    matched = new Set();
-  selected.rows.forEach((row) => {
-    const d = staffDepartmentCategory(valueFrom(row, "Department", "Department Name", "Work Area")),
-      v = valueFrom(row, ...heads);
-    if (!d || String(v).trim() === "") return;
-    const count = numberValue(v);
+  const rows = rowsAsObjects(w.sheets[sheetName] || []);
+  const heads = ["Headcount", "Staff on Hand", "Staff", "Employees", "Employee Count",
+    "Staff Count", "Total Headcount", "Total Staff"];
+  const first = rows[0] || {};
+  const hasDepartment = ["Department", "Department Name", "Work Area"]
+    .some(name => Object.hasOwn(first, normalizeHeader(name)));
+  const hasHeadcount = heads.some(name => Object.hasOwn(first, normalizeHeader(name)));
+  if (!rows.length || !hasDepartment || !hasHeadcount) {
+    if (status) status.textContent = "The second worksheet (" + sheetName +
+      ") must contain Department and Headcount columns. No other tab was substituted.";
+    return;
+  }
+  const totals = Object.fromEntries(STAFF_DEPARTMENTS.map(name => [name, 0]));
+  const matched = new Set();
+  rows.forEach(row => {
+    const department = staffDepartmentCategory(valueFrom(row, "Department", "Department Name", "Work Area"));
+    const raw = valueFrom(row, ...heads);
+    if (!department || String(raw).trim() === "") return;
+    const count = numberValue(raw);
     if (count < 0) return;
-    totals[d] += count;
-    matched.add(d);
+    totals[department] += count;
+    matched.add(department);
   });
   if (!matched.size) {
-    if (status)
-      status.textContent =
-        "A staffing sheet was found, but none of its department names matched the five planning departments.";
+    if (status) status.textContent = "The second worksheet was read, but none of its department names matched the five planning departments.";
     return;
   }
-  matched.forEach((d) => (staffSettings.general[d] = { experienced: totals[d], new: 0 }));
+  matched.forEach(department => staffSettings.general[department] = { experienced: totals[department], new: 0 });
   staffSettings.staffImport = {
-    fileName: w.fileName,
-    sheetName: selected.sheetName,
-    importedAt: new Date().toISOString(),
-    departments: [...matched],
+    fileName: w.fileName, sheetName, importedAt: new Date().toISOString(), departments: [...matched]
   };
   saveStaffSettings();
   renderStaffPage();
   updateDailyDashboard();
-  if (status)
-    status.textContent = `Imported ${matched.size} departments from ${w.fileName} · ${selected.sheetName}. Imported headcount starts in Experienced; adjust New employees as needed.`;
+  if (status) status.textContent = "Imported " + matched.size + " departments from " + w.fileName +
+    " · second worksheet: " + sheetName + ". Imported headcount starts in Experienced.";
 }
+
 function currentStaff(date, department) {
   const o = staffSettings.daily?.[date]?.[department] || {},
     base = staffSettings.general?.[department] || { experienced: 0, new: 0 };
