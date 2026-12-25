@@ -201,7 +201,7 @@ function showPage(pageName) {
 }
 
 const dailyDateInput = document.getElementById("analysis-date");
-if (dailyDateInput && !dailyDateInput.value) {
+if (dailyDateInput) {
   const now = new Date();
   dailyDateInput.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
 }
@@ -559,6 +559,10 @@ function calculateActualLabor(workDate = null) {
       const ruleName = isEcom ? "Ecom" : channel;
       addWork(`Picking ${pickPackChannel}`, client, picked, row, "SLA Pick", ruleName);
       addWork(`Packing ${pickPackChannel}`, client, packed, row, "SLA Pack", ruleName);
+      // Putaway is a separate Inventory / Stock activity for standard order
+      // channels too. Use Total Units, not picked or packed units.
+      const putawayUnits = numberValue(valueFrom(row, "Total Units"));
+      addWork(`Putaway ${pickPackChannel}`, client, putawayUnits, row, "", ruleName);
       return;
     }
 
@@ -1641,7 +1645,6 @@ function updateDashboard() {
       list.appendChild(row);
     });
   }
-  alignDashboardDateWithAvailableWork();
   updateDailyDashboard();
   // Keep the weekly report in sync when imports finish restoring or change
   // while the user is already viewing the Weekly Workload page.
