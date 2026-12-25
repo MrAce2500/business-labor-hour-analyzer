@@ -757,11 +757,13 @@ function updateDailyDashboard() {
   const departments = ["Inventory / Stock", "Picking", "Packing", "Receiving", "Returns"];
   const actualByDept = new Map(calculation.items.map(item => [item.department, item.hours]));
   const forecast = calculateForecastLabor(selectedDate);
+  // Capacity is intentionally excluded from this demand chart's shared axis.
+  // Large staffing capacity values otherwise flatten actual labor bars.
+  // Capacity remains visible in the Work Allocation table below.
   renderLaborHoursChart("daily-labor-chart", departments, [
     { label: "Actual", className: "actual", values: departments.map(name => actualByDept.get(name) || 0) },
-    { label: "Forecast", className: "forecast", values: departments.map(name => forecast.hours.get(name) || 0) },
-    { label: "Capacity", className: "capacity", values: departments.map(name => currentCapacity(selectedDate, name)) }
-  ], "Daily labor hours by department: actual, forecast, and available capacity.");
+    { label: "Forecast", className: "forecast", values: departments.map(name => forecast.hours.get(name) || 0) }
+  ], "Daily labor demand by department: actual and forecast hours. Available capacity is shown in the Work Allocation table below.");
   document.getElementById("daily-chart-note").textContent = forecast.ready
     ? (forecast.unmatchedUnits ? `Forecast includes ${forecast.unmatchedUnits.toLocaleString()} units without a matching UPH rate.` : "Forecast labor is calculated from forecast volume and client-specific UPH Goals.")
     : "Import Forecasted Volume to display projected labor hours.";
