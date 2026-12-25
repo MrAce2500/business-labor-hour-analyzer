@@ -552,17 +552,14 @@ function calculateActualLabor(workDate = null) {
     const channel = channelCategory(valueFrom(row, "Channel"));
     const picked = numberValue(valueFrom(row, "Picked Units"));
     const packed = numberValue(valueFrom(row, "Packed Units"));
-    if (channel === "Retail" || channel === "Web" || channel === "Wholesale" || channel === "Wholesale+VAS") {
-      const pickPackChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
-      // Retail has no row on the SLA page, so it needs dates in the workbook.
+    if (channel === "Retail" || channel === "Web" || channel === "Wholesale") {
+      // Standard outbound channels create only their mapped Picking and Packing activities.
+      // Inventory / Stock Putaway is generated only by Receiving and Returns channels.
+      // Retail has no fallback SLA rule, so its SLA dates must come from the order data.
       const isEcom = /^\s*e[\s_-]*com/i.test(String(valueFrom(row, "Channel")));
       const ruleName = isEcom ? "Ecom" : channel;
-      addWork(`Picking ${pickPackChannel}`, client, picked, row, "SLA Pick", ruleName);
-      addWork(`Packing ${pickPackChannel}`, client, packed, row, "SLA Pack", ruleName);
-      // Putaway is a separate Inventory / Stock activity for standard order
-      // channels too. Use Total Units, not picked or packed units.
-      const putawayUnits = numberValue(valueFrom(row, "Total Units"));
-      addWork(`Putaway ${pickPackChannel}`, client, putawayUnits, row, "", ruleName);
+      addWork(`Picking ${channel}`, client, picked, row, "SLA Pick", ruleName);
+      addWork(`Packing ${channel}`, client, packed, row, "SLA Pack", ruleName);
       return;
     }
 
@@ -587,15 +584,15 @@ function calculateActualLabor(workDate = null) {
   });
 
   // Dashboard categories. All Putaway activities roll into Inventory / Stock.
-  // Cycle Count is excluded because it is not order-driven.
+  // Cycle Count, when supplied as an activity, also rolls into Inventory / Stock.
   const dashboardDepartment = activity => {
     const name = String(activity || "").trim().toLowerCase();
-    if (name.startsWith("putaway")) return "Inventory / Stock";
+    if (name.startsWith("putaway") || name === "cycle count") return "Inventory / Stock";
     if (name.startsWith("packing ")) return "Packing";
     if (name.startsWith("picking ")) return "Picking";
     if (name === "receiving") return "Receiving";
     if (name === "returns web" || name === "returns wholesale") return "Returns";
-    return null; // Shipping, VAS, Cycle Count, and unmapped work are not calculated.
+    return null; // Shipping, VAS, and unmapped work are not calculated.
   };
   const grouped = new Map();
   for (const activity of departments.values()) {
@@ -650,10 +647,9 @@ function calculateForecastLabor(workDate) {
     const channel = channelCategory(valueFrom(row, "Channel", "Business Unit", "Sales Channel"));
     const units = numberValue(valueFrom(row, "Volume (Units)", "Volume", "Forecast Volume", "Units"));
     if (!(units > 0)) return;
-    if (["Retail", "Web", "Wholesale", "Wholesale+VAS"].includes(channel)) {
-      const name = channel === "Wholesale+VAS" ? "Wholesale" : channel;
-      add(client, "Picking " + name, units, "Picking", row);
-      add(client, "Packing " + name, units, "Packing", row);
+    if (["Retail", "Web", "Wholesale"].includes(channel)) {
+      add(client, "Picking " + channel, units, "Picking", row);
+      add(client, "Packing " + channel, units, "Packing", row);
     } else if (channel === "Receiving") {
       add(client, "Receiving", units, "Receiving", row);
       add(client, "Putaway Receiving", units, "Inventory / Stock", row);
@@ -1591,22 +1587,6 @@ function renderDailySchedule(date) {
     (plan.unscheduled > 0.01
       ? " " + plan.unscheduled.toFixed(2) + " labor hours could not be placed within the available capacity and date constraints."
       : " All labor hours with valid UPH and date information fit within the current schedule.");
-}
-
-function alignDashboardDateWithAvailableWork() {
-  const input = document.getElementById("analysis-date");
-  if (!input) return;
-  const rows = allWorkbookRowsAsObjects("salesOrders").filter(row => !isCancelledOrder(row));
-  const availableDates = [...new Set(rows
-    .map(row => dateKey(valueFrom(row, "Start Date")))
-    .filter(Boolean))].sort();
-  if (!availableDates.length) return;
-  // Keep the user's selected date when it actually has work.
-  if (input.value && rows.some(row => dateKey(valueFrom(row, "Start Date")) === input.value)) return;
-  const today = localDateKey(new Date());
-  const nextDate = availableDates.find(date => date >= today);
-  // Prefer the next scheduled work date; if all work is historical, show the latest work date.
-  input.value = nextDate || availableDates[availableDates.length - 1];
 }
 
 function updateDashboard() {
