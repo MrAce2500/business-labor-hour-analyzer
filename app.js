@@ -356,8 +356,10 @@ function allWorkbookRowsAsObjects(importKey) {
         && !["order id", "client id", "channel"].every(header => headers.includes(header))) continue;
     if (importKey === "uphValues"
         && !["client id", "uph goal"].every(header => headers.includes(header))) continue;
-    const rows = rowsAsObjects(sheetRows);
-    rows.forEach((row, index) => {
+    sheetRows.slice(1).forEach((sourceRow, index) => {
+      if (!sourceRow.some(value => value !== null && value !== "")) return;
+      const row = rowsAsObjects([sheetRows[0], sourceRow])[0];
+      if (!row) return;
       if (importKey === "uphValues" && !String(valueFrom(row, "Department")).trim()
           && !/^all departments( flat)?$/i.test(sheetName.trim())) row.department = sheetName.trim();
       row._sourceSheet = sheetName;
