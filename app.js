@@ -396,6 +396,38 @@ function valueFrom(row, ...names) {
   return "";
 }
 
+function normalizeUPHDepartment(value) { return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, ""); }
+function buildUPHRateIndex(rows) {
+  const index = new Map();
+  rows.forEach(row => {
+    const client = String(valueFrom(row, "Client ID")).trim().toLowerCase();
+    const department = normalizeUPHDepartment(valueFrom(row, "Department"));
+    const rate = numberValue(valueFrom(row, "UPH Goal"));
+    const tier = String(valueFrom(row, "Tier", "Client Tier", "UPH Tier")).trim().toLowerCase();
+    if (!client || !department || !(rate > 0)) return;
+    const key = client + "|" + department;
+    if (!index.has(key)) index.set(key, { allRates: new Set(), tierRates: new Map() });
+    const entry = index.get(key); entry.allRates.add(rate);
+    if (tier) { if (!entry.tierRates.has(tier)) entry.tierRates.set(tier, new Set()); entry.tierRates.get(tier).add(rate); }
+  });
+  return index;
+}
+function resolveUPHRate(index, clientValue, departmentValue, sourceRow) {
+  const client = String(clientValue ?? "").trim().toLowerCase();
+  const department = normalizeUPHDepartment(departmentValue);
+  const entry = index.get(client + "|" + department);
+  if (!entry) return { rate: null, status: "missing", reason: "No UPH row matches this client and activity." };
+  const requestedTier = String(valueFrom(sourceRow || {}, "Tier", "Client Tier", "UPH Tier")).trim().toLowerCase();
+  if (requestedTier) {
+    const tierRates = entry.tierRates.get(requestedTier);
+    if (!tierRates?.size) return { rate: null, status: "tier-missing", reason: "No UPH row matches the order's tier." };
+    if (tierRates.size > 1) return { rate: null, status: "ambiguous", reason: "Multiple UPH Goals exist for this client, activity, and tier." };
+    return { rate: [...tierRates][0], status: "matched", reason: "" };
+  }
+  if (entry.allRates.size > 1) return { rate: null, status: "ambiguous", reason: "Multiple tier-specific UPH Goals exist, but this source row has no tier to select one." };
+  return { rate: [...entry.allRates][0], status: "matched", reason: "" };
+}
+
 function numberValue(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
   const cleaned = String(value ?? "").replace(/,/g, "").replace(/[^0-9.-]/g, "");
@@ -484,15 +516,7 @@ function calculateActualLabor(workDate = null) {
   const datedRows = workDate ? allSalesRows.filter(row => dateKey(valueFrom(row, "Start Date")) === workDate) : allSalesRows;
   const salesRows = datedRows.filter(row => !isCancelledOrder(row));
 
-  const uphByClientDepartment = new Map();
-  uphRows.forEach(row => {
-    const client = String(valueFrom(row, "Client ID")).trim();
-    const department = String(valueFrom(row, "Department")).trim();
-    const uph = numberValue(valueFrom(row, "UPH Goal"));
-    if (!client || !department || uph <= 0) return;
-    const key = `${client.toLowerCase()}|${department.toLowerCase()}`;
-    if (!uphByClientDepartment.has(key)) uphByClientDepartment.set(key, uph);
-  });
+  const uphRateIndex = buildUPHRateIndex(uphRows);
 
   const departments = new Map();
   const activeOrders = new Set(salesRows.map(row => `${String(valueFrom(row, "Order ID")).trim()}|${String(valueFrom(row, "Client ID")).trim().toLowerCase()}`).filter(key => key !== "|")).size;
@@ -505,7 +529,8 @@ function calculateActualLabor(workDate = null) {
     });
     const item = departments.get(department);
     item.units += units;
-    const rate = uphByClientDepartment.get(`${String(client).trim().toLowerCase()}|${department.toLowerCase()}`);
+    const match = resolveUPHRate(uphRateIndex, client, department, order);
+    const rate = match.rate;
     item.orderWork.push({
       orderId: String(valueFrom(order, "Order ID")).trim(),
       startDate: dateKey(valueFrom(order, "Start Date")),
@@ -514,6 +539,8 @@ function calculateActualLabor(workDate = null) {
       units,
       slaDeadline: (slaField && dateKey(valueFrom(order, slaField))) || slaRuleDeadline(order, ruleName),
       uph: rate || null,
+      rateMatchStatus: match.status,
+      rateMatchReason: match.reason,
       laborHours: rate > 0 ? units / rate : null
     });
     if (rate && rate > 0) {
@@ -611,17 +638,11 @@ function calculateForecastLabor(workDate) {
   const hours = new Map(STAFF_DEPARTMENTS.map(name => [name, 0]));
   let unmatchedUnits = 0;
   if (!forecastRows.length) return { ready: false, hours, unmatchedUnits, rows: 0 };
-  const rates = new Map();
-  uphRows.forEach(row => {
-    const client = String(valueFrom(row, "Client ID")).trim().toLowerCase();
-    const department = String(valueFrom(row, "Department")).trim().toLowerCase();
-    const rate = numberValue(valueFrom(row, "UPH Goal"));
-    if (client && department && rate > 0 && !rates.has(client + "|" + department)) rates.set(client + "|" + department, rate);
-  });
-  const add = (client, activity, units, category) => {
+  const uphRateIndex = buildUPHRateIndex(uphRows);
+  const add = (client, activity, units, category, sourceRow) => {
     if (!(units > 0)) return;
-    const rate = rates.get(client.toLowerCase() + "|" + activity.toLowerCase());
-    if (rate) hours.set(category, (hours.get(category) || 0) + units / rate);
+    const match = resolveUPHRate(uphRateIndex, client, activity, sourceRow);
+    if (match.rate) hours.set(category, (hours.get(category) || 0) + units / match.rate);
     else unmatchedUnits += units;
   };
   forecastRows.forEach(row => {
@@ -632,14 +653,14 @@ function calculateForecastLabor(workDate) {
     if (!(units > 0)) return;
     if (["Retail", "Web", "Wholesale", "Wholesale+VAS"].includes(channel)) {
       const name = channel === "Wholesale+VAS" ? "Wholesale" : channel;
-      add(client, "Picking " + name, units, "Picking");
-      add(client, "Packing " + name, units, "Packing");
+      add(client, "Picking " + name, units, "Picking", row);
+      add(client, "Packing " + name, units, "Packing", row);
     } else if (channel === "Receiving") {
-      add(client, "Receiving", units, "Receiving");
-      add(client, "Putaway Receiving", units, "Inventory / Stock");
+      add(client, "Receiving", units, "Receiving", row);
+      add(client, "Putaway Receiving", units, "Inventory / Stock", row);
     } else if (channel === "Returns Web" || channel === "Returns Wholesale") {
-      add(client, channel, units, "Returns");
-      add(client, "Putaway Returns", units, "Inventory / Stock");
+      add(client, channel, units, "Returns", row);
+      add(client, "Putaway Returns", units, "Inventory / Stock", row);
     } else {
       unmatchedUnits += units;
     }
