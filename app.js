@@ -952,7 +952,7 @@ function renderDataPage() {
       item.orderId,orderTypeOf(source),clientNameOf(source),announcedDateOf(source),
       (item.activity||item.department),item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
       item.uph===null?"Missing":displayNumber(item.uph),item.laborHours===null?"—":displayNumber(item.laborHours),
-      item.slaDeadline||"—",item.uph===null?"UPH missing":"Matched"
+      item.slaDeadline||"—",item.uph===null?(item.rateMatchReason||"UPH missing"):"Matched"
     ].forEach(value=>dataCell(row,value));
     detailCount++;
     return false;
