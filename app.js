@@ -341,9 +341,8 @@ function rowsAsObjects(rows) {
     .map(row => Object.fromEntries(headers.map((header, index) => [normalizeHeader(header), row[index] ?? ""])));
 }
 
-// Analysis combines every relevant worksheet. Preview selection never limits calculations.
-// Sales rows are deduplicated only when the entire normalized row is identical:
-// an Order ID can legitimately appear on multiple rows (for example, line items).
+// Analysis reads every relevant worksheet. Every non-empty source row remains a separate record;
+// Order IDs are descriptive values and are never used to combine or deduplicate Sales Order lines.
 function allWorkbookRowsAsObjects(importKey) {
   const workbook = importedWorkbooks[importKey];
   if (!workbook) return [];
@@ -394,8 +393,9 @@ function buildUPHRateIndex(rows) {
     const rate = numberValue(valueFrom(row, "UPH Goal"));
     if (!client || !department || !(rate > 0)) return;
     const key = client + "|" + department;
-    if (!index.has(key)) index.set(key, new Set());
-    index.get(key).add(rate);
+    if (!index.has(key)) index.set(key, new Map());
+    if (!index.get(key).has(rate)) index.get(key).set(rate, []);
+    index.get(key).get(rate).push({ sheet: row._sourceSheet || "—", row: row._sourceRow || "—" });
   });
   return index;
 }
@@ -403,9 +403,10 @@ function resolveUPHRate(index, clientValue, departmentValue) {
   const client = String(clientValue ?? "").trim().toLowerCase();
   const department = normalizeUPHDepartment(departmentValue);
   const rates = index.get(client + "|" + department);
-  if (!rates?.size) return { rate: null, status: "missing", reason: "No UPH Goal matches this client and activity." };
-  if (rates.size > 1) return { rate: null, status: "ambiguous", reason: "Multiple different UPH Goal values exist for this client and activity." };
-  return { rate: [...rates][0], status: "matched", reason: "" };
+  if (!rates?.size) return { rate: null, status: "missing", reason: "No UPH Goal matches this client and activity.", sources: [] };
+  if (rates.size > 1) return { rate: null, status: "ambiguous", reason: "Multiple different UPH Goal values exist for this client and activity.", sources: [...rates.values()].flat() };
+  const [rate, sources] = [...rates.entries()][0];
+  return { rate, status: "matched", reason: "", sources };
 }
 
 function numberValue(value) {
@@ -522,6 +523,7 @@ function calculateActualLabor(workDate = null) {
       units,
       slaDeadline: (slaField && dateKey(valueFrom(order, slaField))) || slaRuleDeadline(order, ruleName),
       uph: rate || null,
+      uphSources: match.sources || [],
       rateMatchStatus: match.status,
       rateMatchReason: match.reason,
       laborHours: rate > 0 ? units / rate : null
@@ -907,7 +909,9 @@ function renderDataPage() {
         (item.activity||item.department),item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
         item.uph===null?"Missing":displayNumber(item.uph),item.laborHours===null?"—":displayNumber(item.laborHours),
         item.slaDeadline||"—",item.uph===null?(item.rateMatchReason||"UPH missing"):"Matched",
-        item.sourceSheet||"—",item.sourceRow||"—"
+        item.sourceSheet||"—",item.sourceRow||"—",
+        (item.uphSources||[]).map(source=>source.sheet).filter((value,index,array)=>array.indexOf(value)===index).join(", ")||"—",
+        (item.uphSources||[]).map(source=>source.row).join(", ")||"—"
       ].forEach(value=>dataCell(row,value));
     });
     detailOffset+=batch.length;
