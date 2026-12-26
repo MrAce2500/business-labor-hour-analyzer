@@ -2,7 +2,14 @@
 const importDefinitions = {
   salesOrders: {
     title: "Sales Orders",
+    // Client ID and Channel are the only required headers. The remaining fields
+    // are optional inputs used by the calculations when present.
     required: ["Client ID", "Channel"],
+    columns: [
+      "Order ID", "Client ID", "Channel", "Create Date", "Start Date",
+      "Shipped Date", "Cancel Date", "SLA Pick", "SLA Pack",
+      "Picked Units", "Packed Units", "Total Units", "Status"
+    ],
     preferredSheet: null
   },
   uphValues: {
@@ -544,14 +551,15 @@ function calculateActualLabor(workDate = null) {
     const channel = channelCategory(valueFrom(row, "Channel"));
     const picked = numberValue(valueFrom(row, "Picked Units"));
     const packed = numberValue(valueFrom(row, "Packed Units"));
-    if (channel === "Retail" || channel === "Web" || channel === "Wholesale") {
-      // Standard outbound channels create only their mapped Picking and Packing activities.
+    if (channel === "Retail" || channel === "Web" || channel === "Wholesale" || channel === "Wholesale+VAS") {
+      // Wholesale+VAS uses the standard Wholesale Picking and Packing UPH rates;
+      // it does not create a separate VAS activity.
       // Inventory / Stock Putaway is generated only by Receiving and Returns channels.
-      // Retail has no fallback SLA rule, so its SLA dates must come from the order data.
+      const activityChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
       const isEcom = /^\s*e[\s_-]*com/i.test(String(valueFrom(row, "Channel")));
       const ruleName = isEcom ? "Ecom" : channel;
-      addWork(`Picking ${channel}`, client, picked, row, "SLA Pick", ruleName);
-      addWork(`Packing ${channel}`, client, packed, row, "SLA Pack", ruleName);
+      addWork(`Picking ${activityChannel}`, client, picked, row, "SLA Pick", ruleName);
+      addWork(`Packing ${activityChannel}`, client, packed, row, "SLA Pack", ruleName);
       return;
     }
 
