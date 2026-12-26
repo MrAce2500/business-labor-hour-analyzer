@@ -104,13 +104,13 @@
       <section class="page" id="page-data" data-page="data" hidden>
         <div class="page-intro"><span class="section-kicker">ORDER-LEVEL INTELLIGENCE</span><h2>Data</h2><p>Explore imported sales orders alongside calculated labor requirements. The tables use all Sales Orders worksheets and client-specific UPH Goals.</p></div>
         <section class="analysis-summary-grid data-summary-grid">
-          <div class="analysis-stat"><span>SALES ORDERS</span><strong id="data-order-count">—</strong><small>Unique order records</small></div>
+          <div class="analysis-stat"><span>SALES ORDER LINES</span><strong id="data-order-count">—</strong><small>Non-cancelled imported source rows</small></div>
           <div class="analysis-stat"><span>TOTAL VOLUME</span><strong id="data-total-volume">—</strong><small>Total units on source orders</small></div>
           <div class="analysis-stat"><span>CALCULATED LABOR</span><strong id="data-total-hours">—</strong><small>Hours with matched UPH Goals</small></div>
           <div class="analysis-stat"><span>UNMATCHED UNITS</span><strong id="data-unmatched-units">—</strong><small>Units without a matching UPH rate</small></div>
         </section>
         <section class="panel data-panel">
-          <div class="panel-heading"><div><span class="section-kicker">ORDER REGISTER</span><h3>Sales orders & required labor</h3><p>One row per order, with workload calculated by activity and consolidated department.</p></div><span class="panel-icon">▦</span></div>
+          <div class="panel-heading"><div><span class="section-kicker">ORDER REGISTER</span><h3>Sales orders & required labor</h3><p>One row per imported sales-order line, with workload calculated by activity and consolidated department.</p></div><span class="panel-icon">▦</span></div>
           <div class="data-controls">
             <label class="data-search-label">SEARCH ORDERS<input id="data-search" type="search" placeholder="Order ID, client, type, status…"></label>
             <label class="data-filter-label">ORDER TYPE<select id="data-type-filter"><option value="">All order types</option></select></label>
@@ -156,7 +156,7 @@
             <input id="file-salesOrders" class="import-file-input" type="file" accept=".xlsx,.xls,.csv">
           </label>
           <div class="import-result" aria-live="polite">
-            <div class="import-result-main"><strong class="import-status">No file selected</strong><small class="import-filename">Required fields: Order ID, Client ID, Channel, dates, SLAs, units, Status</small></div>
+            <div class="import-result-main"><strong class="import-status">No file selected</strong><small class="import-filename">Required fields: Client ID and Channel. Other Sales Order columns are optional.</small></div>
             <div class="import-result-meta"><label>WORKSHEET<select class="import-sheet-select" disabled><option>Awaiting workbook</option></select></label><span class="import-records">— records</span></div>
           </div>
         </section>
