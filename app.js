@@ -647,9 +647,10 @@ function calculateForecastLabor(workDate) {
     const channel = channelCategory(valueFrom(row, "Channel", "Business Unit", "Sales Channel"));
     const units = numberValue(valueFrom(row, "Volume (Units)", "Volume", "Forecast Volume", "Units"));
     if (!(units > 0)) return;
-    if (["Retail", "Web", "Wholesale"].includes(channel)) {
-      add(client, "Picking " + channel, units, "Picking", row);
-      add(client, "Packing " + channel, units, "Packing", row);
+    if (["Retail", "Web", "Wholesale", "Wholesale+VAS"].includes(channel)) {
+      const activityChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
+      add(client, "Picking " + activityChannel, units, "Picking", row);
+      add(client, "Packing " + activityChannel, units, "Packing", row);
     } else if (channel === "Receiving") {
       add(client, "Receiving", units, "Receiving", row);
       add(client, "Putaway Receiving", units, "Inventory / Stock", row);
@@ -754,7 +755,7 @@ function updateDailyDashboard() {
   document.getElementById("daily-order-count").textContent = calculation.activeOrders.toLocaleString();
   document.getElementById("daily-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("daily-calculation-note").textContent =
-    `${calculation.salesCount.toLocaleString()} orders have a Start Date of ${dateLabel}. SLA scheduling is temporarily disabled; hours remain on the Sales Orders Start Date. ${calculation.unsupportedChannelUnits.toLocaleString()} units remain outside mapped labor calculations.`;
+    `${calculation.salesCount.toLocaleString()} sales-order lines have a Start Date of ${dateLabel}. Actual hours are grouped by Start Date, not redistributed by SLA. ${calculation.unmatchedUnits.toLocaleString()} mapped units lack a unique client/activity UPH Goal; ${calculation.unsupportedChannelUnits.toLocaleString()} units are in unsupported or unrecognized channels and are excluded from labor hours.`;
   const departments = ["Inventory / Stock", "Picking", "Packing", "Receiving", "Returns"];
   const actualByDept = new Map(calculation.items.map(item => [item.department, item.hours]));
   const forecast = calculateForecastLabor(selectedDate);
