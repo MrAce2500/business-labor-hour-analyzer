@@ -273,3 +273,36 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .sla-save-note{margin-top:13px}
 .sla-reset-button{border:0;cursor:pointer;font-family:'DM Sans',sans-serif}
 @media(max-width:650px){.sla-cutoff-inputs{flex-direction:column;gap:8px}}
+
+
+/* Universal workbook intake and standardized data workspace */
+.universal-import-panel,.universal-analysis-panel{margin-bottom:16px}
+.universal-drop-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:165px;padding:22px;text-align:center;border:1.5px dashed #d9c9b5;border-radius:10px;background:#fbf7f0;cursor:pointer}
+.universal-drop-zone.dragover{border-color:var(--orange);background:#f7eadc}
+.universal-drop-zone strong{font:700 13px Manrope}
+.universal-drop-zone>span:not(.upload-symbol){font-size:11px;color:var(--muted)}
+.universal-drop-zone small{font-size:9px;color:var(--muted)}
+#universal-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.universal-import-status{font-size:10px;color:var(--muted);margin:12px 0 15px}
+.universal-workbooks-list{display:grid;gap:10px}
+.universal-workbook-card{border:1px solid var(--line);border-radius:9px;padding:14px;background:#fff}
+.universal-workbook-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.universal-workbook-head>div{display:grid;gap:4px;min-width:0}
+.universal-workbook-head strong{font-size:12px;overflow-wrap:anywhere}
+.universal-workbook-head small{font-size:9px;color:var(--muted)}
+.universal-sheet-list{display:flex;gap:7px;flex-wrap:wrap}
+.universal-sheet-button{border:1px solid var(--line);border-radius:7px;background:#f8f4ed;color:var(--ink);padding:8px 10px;font:600 10px 'DM Sans',sans-serif;cursor:pointer}
+.universal-sheet-button:hover{border-color:var(--orange);color:var(--orange-dark)}
+.universal-analysis-panel h4{font:700 12px Manrope;margin:18px 0 10px}
+.universal-mapping-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.universal-mapping-item{display:flex;flex-direction:column;gap:4px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:7px;background:#fff}
+.universal-mapping-item strong{font-size:10px;overflow-wrap:anywhere}
+.universal-mapping-item span{font-size:10px;color:var(--green);font-weight:700}
+.universal-mapping-item small{font-size:9px;color:var(--muted)}
+.universal-issues{margin:0;padding-left:18px;color:#8c603e;font-size:10px;line-height:1.7}
+.universal-record-table{min-width:800px}
+.legacy-imports{margin:20px 0}
+.legacy-imports>summary{cursor:pointer;font:700 13px Manrope;color:var(--ink);padding:14px 16px;background:#eee6da;border-radius:8px}
+.legacy-imports-note{font-size:10px;color:var(--muted);line-height:1.6;margin:12px 4px}
+@media(max-width:760px){.universal-mapping-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.universal-workbook-head{align-items:flex-start}}
+@media(max-width:480px){.universal-mapping-grid{grid-template-columns:1fr}}
