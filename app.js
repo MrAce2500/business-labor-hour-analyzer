@@ -2,7 +2,7 @@
 const importDefinitions = {
   salesOrders: {
     title: "Sales Orders",
-    required: ["Order ID", "Client ID", "Channel", "Create Date", "Start Date", "Shipped Date", "Cancel Date", "SLA Pick", "SLA Pack", "Picked Units", "Packed Units", "Total Units", "Status"],
+    required: ["Client ID", "Channel"],
     preferredSheet: null
   },
   uphValues: {
@@ -353,7 +353,7 @@ function allWorkbookRowsAsObjects(importKey) {
     const sheetRows = workbook.sheets[sheetName] || [];
     const headers = (sheetRows[0] || []).map(normalizeHeader);
     if (importKey === "salesOrders"
-        && !["order id", "client id", "channel"].every(header => headers.includes(header))) continue;
+        && !["client id", "channel"].every(header => headers.includes(header))) continue;
     if (importKey === "uphValues"
         && !["client id", "uph goal"].every(header => headers.includes(header))) continue;
     sheetRows.slice(1).forEach((sourceRow, index) => {
