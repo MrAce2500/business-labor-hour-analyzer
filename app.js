@@ -112,6 +112,7 @@ async function restoreSavedImports() {
         restoreErrors.push(`${importDefinitions[importKey].title}: ${workbookError.message || "read error"}`);
       }
     }
+    await restoreUniversalImports(saved);
     // Retire the old SLA workbook only after the current imports have been restored.
     // A cleanup failure must never prevent the other workbooks from loading.
     if (saved.slaDeadlines) {
@@ -1795,6 +1796,275 @@ document.querySelectorAll("[data-import]").forEach(card => {
     loadImportFile(importKey, event.dataTransfer.files[0]);
   });
 });
+
+
+// Universal workbook intake. This layer preserves every worksheet and creates
+// a calculation-friendly normalized record layout without changing legacy inputs.
+const UNIVERSAL_KEY_PREFIX = "universal:";
+const UNIVERSAL_FIELD_ALIASES = {
+  order_id: ["order id","order number","sales order","so number","so id"],
+  client_id: ["client id","client","customer id","account id","client number"],
+  channel: ["channel","sales channel","order channel","order type","type"],
+  create_date: ["create date","created date","date announced","announced date","date received"],
+  start_date: ["start date","work date","scheduled date","process date"],
+  shipped_date: ["shipped date","ship date","date shipped"],
+  cancel_date: ["cancel date","cancelled date","canceled date"],
+  picked_units: ["picked units","units picked","pick units","picked qty"],
+  packed_units: ["packed units","units packed","pack units","packed qty"],
+  total_units: ["total units","units","quantity","qty","volume units","total volume"],
+  status: ["status","order status"],
+  department: ["department","dept","work area"],
+  activity: ["activity","process","task","operation"],
+  uph_goal: ["uph goal","uph","units per hour","productivity goal","target uph"],
+  shift: ["shift","shift name"],
+  headcount: ["headcount","employees","staff count","staffing","number of staff"],
+  date: ["date","forecast date","work date"],
+  volume_units: ["volume units","forecast volume","forecasted units","units forecast","volume"]
+};
+const UNIVERSAL_CANONICAL_LABELS = {
+  order_id:"Order ID",client_id:"Client ID",channel:"Channel",create_date:"Create Date",
+  start_date:"Start Date",shipped_date:"Shipped Date",cancel_date:"Cancel Date",
+  picked_units:"Picked Units",packed_units:"Packed Units",total_units:"Total Units",
+  status:"Status",department:"Department",activity:"Activity",uph_goal:"UPH Goal",
+  shift:"Shift",headcount:"Headcount",date:"Date",volume_units:"Volume (Units)"
+};
+const universalWorkbooks = new Map();
+let universalSelectedSheet = null;
+
+function universalNormalize(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ").replace(/[^a-z0-9 ]/g,"").trim();
+}
+function detectUniversalHeader(rows) {
+  const aliases = Object.values(UNIVERSAL_FIELD_ALIASES).flat().map(universalNormalize);
+  let best = {index:-1,score:-Infinity};
+  const limit = Math.min(rows.length,30);
+  for(let i=0;i<limit;i++){
+    const row=rows[i]||[];
+    const cells=row.map(v=>String(v??"").trim()).filter(Boolean);
+    if(!cells.length) continue;
+    const normalized=cells.map(universalNormalize);
+    const recognized=normalized.filter(v=>aliases.includes(v)).length;
+    const textLike=cells.filter(v=>Number.isNaN(Number(v))).length;
+    const density=cells.length/Math.max(1,row.length);
+    const score=recognized*5+Math.min(cells.length,12)*0.35+(textLike/cells.length)*1.2+density*0.5-(i*0.015);
+    if(cells.length>=2 && score>best.score) best={index:i,score};
+  }
+  if(best.index>=0) return best.index;
+  return rows.findIndex(row=>(row||[]).some(value=>String(value??"").trim()!==""));
+}
+function detectUniversalField(header) {
+  const key=universalNormalize(header);
+  if(!key) return null;
+  for(const [field,aliases] of Object.entries(UNIVERSAL_FIELD_ALIASES)){
+    if(aliases.map(universalNormalize).includes(key)) return {field,label:UNIVERSAL_CANONICAL_LABELS[field],confidence:key===universalNormalize(UNIVERSAL_CANONICAL_LABELS[field])?0.99:0.9};
+  }
+  // Conservative partial matches only for distinctive terms.
+  if(/\bclient\b/.test(key)&&/\bid\b/.test(key)) return {field:"client_id",label:"Client ID",confidence:0.78};
+  if(/\buph\b/.test(key)&&/\bgoal\b|\btarget\b/.test(key)) return {field:"uph_goal",label:"UPH Goal",confidence:0.82};
+  if(/\bheadcount\b|\bstaff count\b/.test(key)) return {field:"headcount",label:"Headcount",confidence:0.82};
+  return null;
+}
+function inferUniversalRecordType(fields) {
+  const has=field=>fields.includes(field);
+  if(has("client_id")&&has("channel")&&(has("order_id")||has("start_date")||has("picked_units")||has("packed_units"))) return "Sales Order";
+  if(has("client_id")&&has("uph_goal")&&(has("department")||has("activity"))) return "Productivity Standard";
+  if(has("department")&&has("headcount")) return "Staffing";
+  if(has("client_id")&&has("channel")&&has("volume_units")&&(has("date")||has("start_date"))) return "Forecast";
+  return "Unclassified";
+}
+function analyzeUniversalSheet(rows,sheetName,workbookName){
+  const headerIndex=detectUniversalHeader(rows);
+  if(headerIndex<0) return {sheetName,headerIndex:-1,headers:[],records:[],recordType:"Empty",mappings:[],issues:["No non-empty rows found."],rowCount:0};
+  const sourceHeaders=(rows[headerIndex]||[]).map((value,index)=>String(value??"").trim()||"Column "+(index+1));
+  const used=new Set();
+  const headers=sourceHeaders.map((header,index)=>{
+    let unique=header, suffix=2;
+    while(used.has(unique.toLowerCase())) unique=header+" ("+(suffix++)+")";
+    used.add(unique.toLowerCase());
+    return unique;
+  });
+  const mappings=headers.map((header,index)=>({sourceColumn:header,columnIndex:index,...(detectUniversalField(header)||{field:null,label:null,confidence:0})}));
+  const nonEmptyRows=rows.slice(headerIndex+1).map((row,index)=>({row,index})).filter(item=>(item.row||[]).some(value=>value!==null&&String(value??"").trim()!==""));
+  const mappedFields=mappings.filter(item=>item.field).map(item=>item.field);
+  const recordType=inferUniversalRecordType(mappedFields);
+  const issues=[];
+  if(headerIndex>0) issues.push("Header row detected at worksheet row "+(headerIndex+1)+"; "+headerIndex+" preceding row(s) retained in the original workbook.");
+  if(!mappings.some(item=>item.field)) issues.push("No familiar fields recognized. Raw columns are still preserved.");
+  const duplicates=mappings.filter(item=>mappings.filter(other=>other.field&&other.field===item.field).length>1);
+  if(duplicates.length) issues.push("Multiple columns appear to map to the same standard field: "+[...new Set(duplicates.map(item=>item.label))].join(", ")+".");
+  const blankRows=(rows.slice(headerIndex+1).length-nonEmptyRows.length);
+  if(blankRows) issues.push(blankRows+" blank row(s) ignored when creating records; original workbook remains intact.");
+  const records=nonEmptyRows.map(({row,index})=>{
+    const raw={};
+    headers.forEach((header,column)=>raw[header]=row?.[column]??"");
+    const fields={};
+    mappings.forEach(mapping=>{
+      if(mapping.field && !Object.prototype.hasOwnProperty.call(fields,mapping.field)) fields[mapping.field]=row?.[mapping.columnIndex]??"";
+    });
+    return {
+      recordType,fields,raw,
+      source:{workbook:workbookName,worksheet:sheetName,rowNumber:headerIndex+index+2}
+    };
+  });
+  return {sheetName,headerIndex,headers,records,recordType,mappings,issues,rowCount:records.length};
+}
+function analyzeUniversalWorkbook(parsed,fileName){
+  const sheets={};
+  parsed.SheetNames.forEach(name=>{
+    const rows=XLSX.utils.sheet_to_json(parsed.Sheets[name],{header:1,defval:"",raw:false});
+    sheets[name]=analyzeUniversalSheet(rows,name,fileName);
+  });
+  return {fileName,sheetNames:[...parsed.SheetNames],sheets,importedAt:Date.now()};
+}
+async function saveUniversalWorkbook(key,fileName,buffer,analysis){
+  const db=await openImportDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE_NAME,"readwrite");
+    tx.objectStore(STORE_NAME).put({fileName,buffer,analysis,savedAt:Date.now(),kind:"universal"},key);
+    tx.oncomplete=()=>{db.close();resolve();};
+    tx.onerror=()=>{db.close();reject(tx.error||new Error("Could not save standardized workbook."));};
+    tx.onabort=()=>{db.close();reject(tx.error||new Error("Workbook save was cancelled."));};
+  });
+}
+async function restoreUniversalImports(saved){
+  for(const [key,entry] of Object.entries(saved||{})){
+    if(!key.startsWith(UNIVERSAL_KEY_PREFIX)||!entry?.buffer) continue;
+    try{
+      const parsed=readWorkbook(entry.buffer);
+      const analysis=analyzeUniversalWorkbook(parsed,entry.fileName||"Saved workbook");
+      universalWorkbooks.set(key,analysis);
+    }catch(error){console.warn("Could not restore universal workbook",entry.fileName,error);}
+  }
+  renderUniversalWorkbookList();
+}
+function renderUniversalWorkbookList(){
+  const list=document.getElementById("universal-workbooks-list");
+  if(!list) return;
+  list.replaceChildren();
+  if(!universalWorkbooks.size){
+    const empty=document.createElement("p");empty.className="empty-state";empty.textContent="No universal workbooks imported yet.";list.append(empty);return;
+  }
+  for(const [key,workbook] of universalWorkbooks){
+    const card=document.createElement("article");card.className="universal-workbook-card";
+    const head=document.createElement("div");head.className="universal-workbook-head";
+    const info=document.createElement("div");
+    const name=document.createElement("strong");name.textContent=workbook.fileName;
+    const meta=document.createElement("small");
+    const sheetCount=workbook.sheetNames.length;
+    const rowCount=workbook.sheetNames.reduce((sum,sheet)=>sum+(workbook.sheets[sheet]?.rowCount||0),0);
+    meta.textContent=sheetCount+" worksheet(s) · "+rowCount.toLocaleString()+" standardized row(s)";
+    info.append(name,meta);
+    const remove=document.createElement("button");remove.type="button";remove.className="remove-import";remove.textContent="Remove";
+    remove.addEventListener("click",async()=>{
+      if(!confirm("Remove "+workbook.fileName+" and its saved standardized records from this browser?")) return;
+      try{await deleteSavedWorkbook(key);universalWorkbooks.delete(key);if(universalSelectedSheet?.key===key)universalSelectedSheet=null;renderUniversalWorkbookList();renderUniversalAnalysis();}
+      catch(error){document.getElementById("universal-import-status").textContent="Could not remove workbook: "+error.message;}
+    });
+    head.append(info,remove);card.append(head);
+    const tabs=document.createElement("div");tabs.className="universal-sheet-list";
+    workbook.sheetNames.forEach(sheetName=>{
+      const sheet=workbook.sheets[sheetName];
+      const button=document.createElement("button");button.type="button";button.className="universal-sheet-button";
+      button.textContent=sheetName+" · "+sheet.rowCount.toLocaleString()+" rows · "+sheet.recordType;
+      button.addEventListener("click",()=>{universalSelectedSheet={key,sheetName};renderUniversalAnalysis();});
+      tabs.append(button);
+    });
+    card.append(tabs);list.append(card);
+  }
+}
+function renderUniversalAnalysis(){
+  const title=document.getElementById("universal-analysis-title");
+  const caption=document.getElementById("universal-analysis-caption");
+  const count=document.getElementById("universal-analysis-count");
+  const content=document.getElementById("universal-analysis-content");
+  if(!content) return;
+  content.replaceChildren();
+  const workbook=universalSelectedSheet&&universalWorkbooks.get(universalSelectedSheet.key);
+  const sheet=workbook?.sheets[universalSelectedSheet.sheetName];
+  if(!sheet){
+    title.textContent="Worksheet analysis";caption.textContent="Choose a worksheet above to inspect detected fields, data quality, and the standardized record layout.";count.textContent="No worksheet selected";
+    const empty=document.createElement("p");empty.className="empty-state";empty.textContent="Your worksheet analysis will appear here.";content.append(empty);return;
+  }
+  title.textContent=workbook.fileName+" · "+sheet.sheetName;
+  caption.textContent="Header row: "+(sheet.headerIndex>=0?sheet.headerIndex+1:"not detected")+" · Record type: "+sheet.recordType+". Every standardized record retains its original worksheet and row number.";
+  count.textContent=sheet.rowCount.toLocaleString()+" records";
+  const mappingTitle=document.createElement("h4");mappingTitle.textContent="Detected column mappings";content.append(mappingTitle);
+  const mappingGrid=document.createElement("div");mappingGrid.className="universal-mapping-grid";
+  sheet.mappings.forEach(mapping=>{
+    const item=document.createElement("div");item.className="universal-mapping-item";
+    const source=document.createElement("strong");source.textContent=mapping.sourceColumn;
+    const target=document.createElement("span");target.textContent=mapping.field?mapping.label:"Preserved as raw field";
+    const confidence=document.createElement("small");confidence.textContent=mapping.field?Math.round(mapping.confidence*100)+"% match confidence":"No automatic match";
+    item.append(source,target,confidence);mappingGrid.append(item);
+  });
+  content.append(mappingGrid);
+  if(sheet.issues.length){
+    const issueTitle=document.createElement("h4");issueTitle.textContent="Review notes";content.append(issueTitle);
+    const issueList=document.createElement("ul");issueList.className="universal-issues";
+    sheet.issues.forEach(issue=>{const li=document.createElement("li");li.textContent=issue;issueList.append(li);});content.append(issueList);
+  }
+  const layoutTitle=document.createElement("h4");layoutTitle.textContent="Standardized record layout";content.append(layoutTitle);
+  const layoutNote=document.createElement("p");layoutNote.className="analysis-calculation-note";layoutNote.textContent="Each record stores recordType, canonical fields, all original column/value pairs, and source workbook, worksheet, and row number.";content.append(layoutNote);
+  const sample=sheet.records.slice(0,5);
+  const sampleWrap=document.createElement("div");sampleWrap.className="analysis-table-wrap";
+  const table=document.createElement("table");table.className="analysis-table universal-record-table";
+  const thead=table.createTHead();const header=thead.insertRow();
+  ["Record Type","Standard Fields","Source Worksheet","Source Row"].forEach(label=>{const th=document.createElement("th");th.textContent=label;header.append(th);});
+  const tbody=table.createTBody();
+  sample.forEach(record=>{
+    const row=tbody.insertRow();
+    row.insertCell().textContent=record.recordType;
+    row.insertCell().textContent=Object.entries(record.fields).map(([key,value])=>UNIVERSAL_CANONICAL_LABELS[key]+": "+String(value)).join(" · ")||"No mapped fields";
+    row.insertCell().textContent=record.source.worksheet;
+    row.insertCell().textContent=String(record.source.rowNumber);
+  });
+  if(!sample.length){const row=tbody.insertRow();const cell=row.insertCell();cell.colSpan=4;cell.className="empty-state";cell.textContent="No records found below the detected header.";}
+  sampleWrap.append(table);content.append(sampleWrap);
+  const rawTitle=document.createElement("h4");rawTitle.textContent="Original columns";content.append(rawTitle);
+  const rawList=document.createElement("p");rawList.className="analysis-calculation-note";rawList.textContent=sheet.headers.join(" · ")||"No columns detected";content.append(rawList);
+}
+async function importUniversalFiles(files){
+  const status=document.getElementById("universal-import-status");
+  const selected=[...(files||[])];
+  if(!selected.length)return;
+  if(typeof XLSX==="undefined"){status.textContent="Spreadsheet reader unavailable. Check your connection and refresh.";return;}
+  for(const file of selected){
+    const extension=file.name.split(".").pop().toLowerCase();
+    if(!["xlsx","xls","csv"].includes(extension)){status.textContent="Skipped "+file.name+": unsupported file type.";continue;}
+    status.textContent="Analyzing "+file.name+"…";
+    try{
+      const buffer=await file.arrayBuffer();
+      const parsed=readWorkbook(buffer);
+      const analysis=analyzeUniversalWorkbook(parsed,file.name);
+      const key=UNIVERSAL_KEY_PREFIX+Date.now()+"-"+Math.random().toString(36).slice(2,9);
+      // Store the source workbook and the prebuilt standardized records together.
+      await saveUniversalWorkbook(key,file.name,buffer,analysis);
+      universalWorkbooks.set(key,analysis);
+      status.textContent="Imported "+file.name+" · "+analysis.sheetNames.length+" worksheet(s) analyzed.";
+    }catch(error){
+      console.error("Universal workbook import failed:",error);
+      status.textContent="Could not import "+file.name+": "+(error.message||"unknown error");
+    }
+  }
+  renderUniversalWorkbookList();
+  const first=universalWorkbooks.entries().next().value;
+  if(first&&!universalSelectedSheet){
+    const firstSheet=first[1].sheetNames[0];
+    if(firstSheet)universalSelectedSheet={key:first[0],sheetName:firstSheet};
+  }
+  renderUniversalAnalysis();
+}
+const universalInput=document.getElementById("universal-file-input");
+const universalDrop=document.getElementById("universal-drop-zone");
+if(universalInput) universalInput.addEventListener("change",event=>{
+  importUniversalFiles(event.target.files);
+  event.target.value="";
+});
+if(universalDrop){
+  ["dragenter","dragover"].forEach(name=>universalDrop.addEventListener(name,event=>{event.preventDefault();universalDrop.classList.add("dragover");}));
+  ["dragleave","drop"].forEach(name=>universalDrop.addEventListener(name,event=>{event.preventDefault();universalDrop.classList.remove("dragover");}));
+  universalDrop.addEventListener("drop",event=>{event.preventDefault();importUniversalFiles(event.dataTransfer.files);});
+}
 
 updateDashboard();
 restoreSavedImports();
