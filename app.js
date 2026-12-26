@@ -587,7 +587,7 @@ function calculateActualLabor(workDate = null) {
   // Cycle Count, when supplied as an activity, also rolls into Inventory / Stock.
   const dashboardDepartment = activity => {
     const name = String(activity || "").trim().toLowerCase();
-    if (name.startsWith("putaway") || name === "cycle count") return "Inventory / Stock";
+    if (name.startsWith("putaway")) return "Inventory / Stock";
     if (name.startsWith("packing ")) return "Packing";
     if (name.startsWith("picking ")) return "Picking";
     if (name === "receiving") return "Receiving";
