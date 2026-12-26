@@ -551,9 +551,8 @@ function calculateActualLabor(workDate = null) {
     const channel = channelCategory(valueFrom(row, "Channel"));
     const picked = numberValue(valueFrom(row, "Picked Units"));
     const packed = numberValue(valueFrom(row, "Packed Units"));
-    if (channel === "Retail" || channel === "Web" || channel === "Wholesale" || channel === "Wholesale+VAS") {
-      // Wholesale+VAS uses the standard Wholesale Picking and Packing UPH rates;
-      // it does not create a separate VAS activity.
+    if (channel === "Retail" || channel === "Web" || channel === "Wholesale") {
+      // Wholesale+VAS remains unmapped until VAS productivity standards are available.
       // Inventory / Stock Putaway is generated only by Receiving and Returns channels.
       const activityChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
       const isEcom = /^\s*e[\s_-]*com/i.test(String(valueFrom(row, "Channel")));
@@ -647,10 +646,9 @@ function calculateForecastLabor(workDate) {
     const channel = channelCategory(valueFrom(row, "Channel", "Business Unit", "Sales Channel"));
     const units = numberValue(valueFrom(row, "Volume (Units)", "Volume", "Forecast Volume", "Units"));
     if (!(units > 0)) return;
-    if (["Retail", "Web", "Wholesale", "Wholesale+VAS"].includes(channel)) {
-      const activityChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
-      add(client, "Picking " + activityChannel, units, "Picking", row);
-      add(client, "Packing " + activityChannel, units, "Packing", row);
+    if (["Retail", "Web", "Wholesale"].includes(channel)) {
+      add(client, "Picking " + channel, units, "Picking", row);
+      add(client, "Packing " + channel, units, "Packing", row);
     } else if (channel === "Receiving") {
       add(client, "Receiving", units, "Receiving", row);
       add(client, "Putaway Receiving", units, "Inventory / Stock", row);
@@ -767,7 +765,7 @@ function updateDailyDashboard() {
     { label: "Forecast", className: "forecast", values: departments.map(name => forecast.hours.get(name) || 0) }
   ], "Daily labor demand by department: actual and forecast hours. Available capacity is shown in the Work Allocation table below.");
   document.getElementById("daily-chart-note").textContent = forecast.ready
-    ? (forecast.unmatchedUnits ? `Forecast includes ${forecast.unmatchedUnits.toLocaleString()} units without a matching UPH rate.` : "Forecast labor is calculated from forecast volume and client-specific UPH Goals.")
+    ? (forecast.unmatchedUnits ? `Forecast includes ${forecast.unmatchedUnits.toLocaleString()} units in unmapped channels or without a matching UPH Goal.` : "Forecast labor is calculated from forecast volume and client-specific UPH Goals.")
     : "Import Forecasted Volume to display projected labor hours.";
   renderDepartmentSummaryTable("#daily-labor-table", calculation);
   renderDailySchedule(selectedDate);
