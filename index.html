@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#f4eee4">
   <meta name="description" content="A private-first workspace for operational labor analysis and workforce planning.">
   <title>Labor Intelligence</title>
-  <link rel="stylesheet" href="styles.css?v=uph-tier-matching-1">
+  <link rel="stylesheet" href="styles.css?v=universal-imports-1">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=core-mappings-2" defer></script>
+  <script src="app.js?v=universal-imports-1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -142,7 +142,28 @@
       </section>
 
       <section class="page" id="page-imports" data-page="imports" hidden>
-        <div class="page-intro"><span class="section-kicker">DATA INTAKE</span><h2>Imports</h2><p>Load the four source workbooks used by the labor planning workspace. Imports are saved in this browser until you remove them.</p></div>
+        <div class="page-intro"><span class="section-kicker">DATA INTAKE & STANDARDIZATION</span><h2>Imports</h2><p>Upload any workbook, inspect every worksheet, and convert useful fields into a consistent local data structure. Original files remain saved in this browser.</p></div>
+
+        <section class="panel universal-import-panel">
+          <div class="panel-heading"><div><span class="section-kicker">UNIVERSAL WORKBOOK INTAKE</span><h3>Import any workbook</h3><p>Upload multiple Excel or CSV files. Every worksheet is analyzed independently; unfamiliar columns and raw values are preserved.</p></div><span class="panel-icon">⇧</span></div>
+          <label class="drop-zone universal-drop-zone" id="universal-drop-zone" for="universal-file-input">
+            <span class="upload-symbol">↑</span><strong>Drop any workbook here</strong>
+            <span>or <u>browse files</u> · You can select multiple files</span>
+            <small>Excel (.xlsx, .xls) and CSV · No fixed column names required</small>
+            <input id="universal-file-input" type="file" accept=".xlsx,.xls,.csv" multiple>
+          </label>
+          <p class="universal-import-status" id="universal-import-status" aria-live="polite">Files are analyzed and stored locally in this browser. They are not uploaded to GitHub.</p>
+          <div class="universal-workbooks-list" id="universal-workbooks-list"><p class="empty-state">No universal workbooks imported yet.</p></div>
+        </section>
+
+        <section class="panel universal-analysis-panel">
+          <div class="panel-heading"><div><span class="section-kicker">STANDARDIZED DATA VIEW</span><h3 id="universal-analysis-title">Worksheet analysis</h3><p id="universal-analysis-caption">Choose a worksheet above to inspect detected fields, data quality, and the standardized record layout.</p></div><span class="preview-count" id="universal-analysis-count">No worksheet selected</span></div>
+          <div id="universal-analysis-content"><p class="empty-state">Your worksheet analysis will appear here.</p></div>
+        </section>
+
+        <details class="legacy-imports" open>
+          <summary>Existing calculation inputs</summary>
+          <p class="legacy-imports-note">These four connected inputs continue feeding the current labor calculations. The universal importer above is separate for now: its standardized records are saved and inspectable, but are not silently substituted into calculations until their field mappings are confirmed.</p>
 
         <section class="import-card import-card-primary" data-import="salesOrders">
           <div class="import-card-heading">
