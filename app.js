@@ -582,11 +582,11 @@ function calculateActualLabor(workDate = null) {
     unsupportedChannelUnits += unmappedTotalUnits > 0 ? unmappedTotalUnits : Math.max(picked, packed);
   });
 
-  // Dashboard categories. All Putaway activities roll into Inventory / Stock.
-  // Cycle Count, when supplied as an activity, also rolls into Inventory / Stock.
+  // Inventory / Stock totals all Putaway and Cycle Count labor activities.
+  // Activities with no calculated work naturally contribute zero hours.
   const dashboardDepartment = activity => {
     const name = String(activity || "").trim().toLowerCase();
-    if (name.startsWith("putaway")) return "Inventory / Stock";
+    if (name.startsWith("putaway") || name === "cycle count") return "Inventory / Stock";
     if (name.startsWith("packing ")) return "Packing";
     if (name.startsWith("picking ")) return "Picking";
     if (name === "receiving") return "Receiving";
