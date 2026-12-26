@@ -1811,7 +1811,7 @@ const UNIVERSAL_FIELD_ALIASES = {
   cancel_date: ["cancel date","cancelled date","canceled date"],
   picked_units: ["picked units","units picked","pick units","picked qty"],
   packed_units: ["packed units","units packed","pack units","packed qty"],
-  total_units: ["total units","units","quantity","qty","volume units","total volume"],
+  total_units: ["total units","units","quantity","qty","total volume"],
   status: ["status","order status"],
   department: ["department","dept","work area"],
   activity: ["activity","process","task","operation"],
@@ -1936,6 +1936,11 @@ async function restoreUniversalImports(saved){
     }catch(error){console.warn("Could not restore universal workbook",entry.fileName,error);}
   }
   renderUniversalWorkbookList();
+  if(!universalSelectedSheet){
+    const first=universalWorkbooks.entries().next().value;
+    if(first&&first[1].sheetNames.length) universalSelectedSheet={key:first[0],sheetName:first[1].sheetNames[0]};
+  }
+  renderUniversalAnalysis();
 }
 function renderUniversalWorkbookList(){
   const list=document.getElementById("universal-workbooks-list");
