@@ -34,11 +34,11 @@
       </header>
 
       <section class="page active-page" id="page-dashboard" data-page="dashboard">
-        <div class="page-intro"><span class="section-kicker">DAILY OPERATIONS</span><h2>Daily Dashboard</h2><p>Select a work date to see its start-date workload and the recommended Pick/Pack work allocated to that day around SLA deadlines.</p></div>
+        <div class="page-intro"><span class="section-kicker">DAILY OPERATIONS</span><h2>Daily Dashboard</h2><p>Select a work date to see actual labor demand calculated from Sales Orders Start Date and client-specific UPH Goals. SLA scheduling does not move actual hours between dates.</p></div>
         <section class="panel daily-filter-panel">
           <label class="daily-date-label" for="analysis-date">WORK DATE</label>
           <input id="analysis-date" type="date">
-          <p>Recommendations respect Start Date, SLA deadlines, and available staffing capacity.</p>
+          <p>Actual workload is grouped by the Sales Orders Start Date. SLA deadlines do not redistribute these hours.</p>
         </section>
         <section class="dashboard-analysis-top">
           <article class="panel analysis-panel">
@@ -66,7 +66,7 @@
               </div>
             </div>
             <div class="schedule-recommendations" id="schedule-recommendations">
-              <div class="panel-heading"><div><span class="section-kicker">WORK ALLOCATION</span><h3>Recommended workload for this day</h3><p>Capacity-aware recommendations based on available staff.</p></div></div>
+              <div class="panel-heading"><div><span class="section-kicker">WORK ALLOCATION</span><h3>Actual workload vs. available capacity</h3><p>Raw labor demand on the selected Start Date; no SLA-based redistribution is applied.</p></div></div>
               <div id="schedule-summary" class="schedule-summary"></div>
               <div class="analysis-table-wrap"><table class="analysis-table" id="schedule-table"><thead><tr><th>Department</th><th>Required Hours</th><th>Available Capacity</th><th>Remaining / Shortfall</th><th>Status</th></tr></thead><tbody></tbody></table></div>
               <p class="analysis-calculation-note" id="schedule-note"></p>
