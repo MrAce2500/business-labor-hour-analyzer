@@ -1495,7 +1495,7 @@ function schedulePickPackWork() {
 }
 
 function renderDailySchedule(date) {
-  // Dashboard mode: show raw workload on the Sales Orders Start Date.
+  // Dashboard mode: show workload for orders created on the selected date.
   // Do not redistribute hours across SLA windows here.
   const body = document.querySelector("#schedule-table tbody");
   const summary = document.getElementById("schedule-summary");
@@ -1518,11 +1518,11 @@ function renderDailySchedule(date) {
     [
       department, actual.toFixed(2), capacity.toFixed(2),
       remaining >= 0 ? remaining.toFixed(2) + " available" : Math.abs(remaining).toFixed(2) + " over",
-      item ? (item.unmatchedUnits > 0 ? "Partially matched" : "Calculated") : "No volume on this Start Date"
+      item ? (item.unmatchedUnits > 0 ? "Partially matched" : "Calculated") : "No orders created on this date"
     ].forEach(value => row.insertCell().textContent = value);
   });
   const cards = [
-    ["START-DATE LABOR HOURS", calculation.totalHours.toFixed(2)],
+    ["CREATE-DATE LABOR HOURS", calculation.totalHours.toFixed(2)],
     ["UNMATCHED UNITS", calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2})],
     ["SALES ORDER LINES", String(calculation.salesCount)]
   ];
@@ -1536,7 +1536,7 @@ function renderDailySchedule(date) {
     card.append(small,strong);
     summary.append(card);
   });
-  note.textContent = "SLA scheduling is temporarily disabled on the dashboard. All actual labor remains on the Sales Orders Start Date; no work is spread to later dates. Capacity is compared against that date's raw workload only.";
+  note.textContent = "Dashboard workload is grouped by Create Date. SLA scheduling is temporarily disabled, so hours are not redistributed across later dates. Capacity is compared against the selected creation date.";
 }
 
 function updateDashboard() {
