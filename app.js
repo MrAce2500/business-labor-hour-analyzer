@@ -734,15 +734,14 @@ function renderDepartmentSummaryTable(tableSelector, calculation) {
     const values = item
       ? [definition.name,
          item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
-         item.hours>0?(item.matchedUnits/item.hours).toLocaleString(undefined,{maximumFractionDigits:1}):"—",
          item.hours.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),
          item.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2}),
          status]
-      : [definition.name, "0", "—", "0.00", "0", status];
+      : [definition.name, "0", "0.00", "0", status];
     values.forEach((value,index) => {
       const cell=row.insertCell();
       cell.textContent=value;
-      if(index===5 && !item) cell.className="department-status-muted";
+      if(index===4 && !item) cell.className="department-status-muted";
     });
     if(item?.unmatchedUnits>0) row.classList.add("has-unmatched");
     if(!item) row.classList.add("department-not-calculated");
