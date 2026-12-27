@@ -521,7 +521,7 @@ function calculateActualLabor(workDate = null) {
   if (!allSalesRows.length) return { ready: false, reason: "Sales Orders workbook is not loaded or contains no readable data rows. Weekly workload cannot be counted without Sales Orders." };
   // Sales Orders alone are enough to show order counts and units. If UPH Values
   // are missing, show workload with labor hours marked as unknown.
-  const datedRows = workDate ? allSalesRows.filter(row => dateKey(valueFrom(row, "Start Date")) === workDate) : allSalesRows;
+  const datedRows = workDate ? allSalesRows.filter(row => announcedDateOf(row) === workDate) : allSalesRows;
   const salesRows = datedRows.filter(row => !isCancelledOrder(row));
 
   const uphRateIndex = buildUPHRateIndex(uphRows);
@@ -545,6 +545,7 @@ function calculateActualLabor(workDate = null) {
       sourceRow: order._sourceRow || null,
       orderId: String(valueFrom(order, "Order ID")).trim(),
       startDate: dateKey(valueFrom(order, "Start Date")),
+      createDate: announcedDateOf(order),
       clientId: String(client || "").trim(),
       activity: department,
       units,
@@ -755,7 +756,7 @@ function updateDailyDashboard() {
   if (!dateInput || !empty || !results) return;
   const selectedDate = dateInput.value;
   const dateLabel = selectedDate ? new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday:"long", year:"numeric", month:"long", day:"numeric" }) : "No date selected";
-  document.getElementById("daily-analysis-subtitle").textContent = `Work date: ${dateLabel} · Filtered by Sales Orders Start Date.`;
+  document.getElementById("daily-analysis-subtitle").textContent = `Order creation date: ${dateLabel} · Filtered by Sales Orders Create Date.`;
   const calculation = selectedDate ? calculateActualLabor(selectedDate) : { ready:false, reason:"Choose a work date to evaluate." };
   if (!calculation.ready) {
     empty.hidden = false;
@@ -770,7 +771,7 @@ function updateDailyDashboard() {
   document.getElementById("daily-order-count").textContent = calculation.activeOrders.toLocaleString();
   document.getElementById("daily-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("daily-calculation-note").textContent =
-    `${calculation.salesCount.toLocaleString()} sales-order lines have a Start Date of ${dateLabel}. Actual hours are grouped by Start Date, not redistributed by SLA. ${calculation.unmatchedUnits.toLocaleString()} mapped units lack a unique client/activity UPH Goal; ${calculation.unsupportedChannelUnits.toLocaleString()} units are in unsupported or unrecognized channels and are excluded from labor hours.`;
+    `${calculation.salesCount.toLocaleString()} sales-order lines have a Create Date of ${dateLabel}. Dashboard labor is grouped by Create Date; Start Date remains available separately for operational tracking. ${calculation.unmatchedUnits.toLocaleString()} mapped units lack a unique client/activity UPH Goal; ${calculation.unsupportedChannelUnits.toLocaleString()} units are in unsupported or unrecognized channels and are excluded from labor hours.`;
   const departments = ["Inventory / Stock", "Picking", "Packing", "Receiving", "Returns"];
   const actualByDept = new Map(calculation.items.map(item => [item.department, item.hours]));
   const forecast = calculateForecastLabor(selectedDate);
@@ -1047,7 +1048,7 @@ function renderWeeklyWorkload() {
   document.getElementById("weekly-total-hours").textContent=uphRows.length ? totalHours.toLocaleString(undefined,{maximumFractionDigits:2}) : "—";
   document.getElementById("weekly-order-count").textContent=activeOrders.toLocaleString();
   document.getElementById("weekly-unmatched-units").textContent=uphRows.length ? unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2}) : "UPH missing";
-  document.getElementById("weekly-workload-subtitle").textContent=`Workload with a Start Date from ${range}.`;
+  document.getElementById("weekly-workload-subtitle").textContent=`Orders with a Create Date from ${range}.`;
   document.getElementById("weekly-calculation-note").textContent=(uphRows.length ? "Labor hours use matched client-specific UPH Goals. " : "UPH Values are not available, so order volume is shown but labor hours cannot yet be calculated. ") + `Picking uses Picked Units, Packing uses Packed Units, and Receiving/Returns plus Putaway use Total Units. Putaway is grouped under Inventory / Stock. ${unsupportedUnits.toLocaleString()} units remain outside the mapped labor calculations.`;
   const deptBody=document.querySelector("#weekly-department-table tbody");
   deptBody.replaceChildren();
