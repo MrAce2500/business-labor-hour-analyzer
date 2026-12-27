@@ -494,9 +494,9 @@ function isCancelledOrder(row) {
 function slaRuleDeadline(row, ruleName) {
   const rule = slaSettings.find(item => item.department === ruleName);
   if (!rule) return "";
-  const announced = String(valueFrom(row, "Date Announced", "Announced Date", "Date Announced to Warehouse", "Create Date")).trim();
-  const start = dateKey(valueFrom(row, "Start Date"));
-  const from = dateKey(announced) || start;
+  // SLA clocks begin when the order was created/announced, never when work starts.
+  const created = String(valueFrom(row, "Create Date", "Created On", "Date Announced", "Announced Date", "Date Announced to Warehouse")).trim();
+  const from = dateKey(created);
   if (!from) return "";
   let days = rule.days;
   if (rule.type === "cutoff") {
@@ -824,7 +824,7 @@ function clientNameOf(row) {
   return String(valueFrom(row,"Client Name","Customer Name","Client","Client ID","Customer ID")||"Unknown client").trim();
 }
 function announcedDateOf(row) {
-  return dateKey(valueFrom(row,"Date Announced","Announced Date","Date Announced to Warehouse","Create Date"));
+  return dateKey(valueFrom(row,"Create Date","Created On","Date Announced","Announced Date","Date Announced to Warehouse"));
 }
 
 function aggregateSalesOrderRows(rows) {
