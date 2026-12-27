@@ -545,6 +545,16 @@ function openOrderRows(asOf) {
   return open;
 }
 
+// Orders created on a Saturday or Sunday count toward the following Monday.
+function workDayOf(key) {
+  if (!key) return "";
+  const date = new Date(key + "T12:00:00");
+  const day = date.getDay();
+  if (day === 6) date.setDate(date.getDate() + 2);
+  if (day === 0) date.setDate(date.getDate() + 1);
+  return localDateKey(date);
+}
+
 function calculateActualLabor(workDate = null, asOf = null) {
   const cacheKey = asOf ? "open|" + asOf : workDate || "__all__";
   if (laborCalculationCache.has(cacheKey)) return laborCalculationCache.get(cacheKey);
@@ -553,7 +563,7 @@ function calculateActualLabor(workDate = null, asOf = null) {
   if (!allSalesRows.length) return { ready: false, reason: "Sales Orders workbook is not loaded or contains no readable data rows. Weekly workload cannot be counted without Sales Orders." };
   // Sales Orders alone are enough to show order counts and units. If UPH Values
   // are missing, show workload with labor hours marked as unknown.
-  const datedRows = workDate ? allSalesRows.filter(row => announcedDateOf(row) === workDate) : allSalesRows;
+  const datedRows = workDate ? allSalesRows.filter(row => workDayOf(announcedDateOf(row)) === workDate) : allSalesRows;
   const salesRows = asOf ? openOrderRows(asOf) : datedRows.filter(row => !isCancelledOrder(row));
 
   const uphRateIndex = buildUPHRateIndex(uphRows);
@@ -804,7 +814,7 @@ function updateDailyDashboard() {
   document.getElementById("daily-order-count").textContent = calculation.activeOrders.toLocaleString();
   document.getElementById("daily-unmatched-units").textContent = calculation.unmatchedUnits.toLocaleString(undefined,{maximumFractionDigits:2});
   document.getElementById("daily-calculation-note").textContent =
-    `${calculation.salesCount.toLocaleString()} sales-order lines have a Create Date of ${dateLabel}. Dashboard labor is grouped by Create Date; Start Date remains available separately for operational tracking. ${calculation.unmatchedUnits.toLocaleString()} mapped units lack a unique client/activity UPH Goal; ${calculation.unsupportedChannelUnits.toLocaleString()} units are in unsupported or unrecognized channels and are excluded from labor hours.`;
+    `${calculation.salesCount.toLocaleString()} sales-order lines are counted on ${dateLabel}. Dashboard labor is grouped by Create Date, with weekend orders moved to Monday; Start Date remains available separately for operational tracking. ${calculation.unmatchedUnits.toLocaleString()} mapped units lack a unique client/activity UPH Goal; ${calculation.unsupportedChannelUnits.toLocaleString()} units are in unsupported or unrecognized channels and are excluded from labor hours.`;
   const departments = ["Inventory / Stock", "Picking", "Packing", "Receiving", "Returns"];
   const actualByDept = new Map(calculation.items.map(item => [item.department, item.hours]));
   const forecast = calculateForecastLabor(selectedDate);
@@ -1461,6 +1471,33 @@ function renderDailySchedule(date) {
   body.replaceChildren();
   orders.replaceChildren();
   summary.replaceChildren();
+  // Past dates show the work by creation day; only today onward is planned.
+  const past = date < localDateKey(new Date());
+  document.getElementById("open-plan-table").closest(".data-table-wrap").hidden = past;
+  document.getElementById("work-allocation-title").textContent = past ? "Workload for this past day" : "Plan for open orders";
+  document.getElementById("work-allocation-help").textContent = past
+    ? "Orders created on this day. Weekend orders count toward Monday."
+    : "Everything still open on the work date, planned by SLA deadline and staff capacity.";
+  if (past) {
+    const calculation = calculateActualLabor(date);
+    if (!calculation.ready) {
+      note.textContent = calculation.reason;
+      return;
+    }
+    const byDepartment = new Map(calculation.items.map(item => [item.department, item]));
+    STAFF_DEPARTMENTS.forEach(department => {
+      const hours = byDepartment.get(department)?.hours || 0;
+      const capacity = currentCapacity(date, department);
+      const remaining = capacity - hours;
+      const row = body.insertRow();
+      [department, hours.toFixed(2), capacity.toFixed(2),
+        remaining >= 0 ? remaining.toFixed(2) + " available" : Math.abs(remaining).toFixed(2) + " over",
+        !byDepartment.has(department) ? "No work" : remaining >= 0 ? "Within capacity" : "Over capacity"
+      ].forEach(value => row.insertCell().textContent = value);
+    });
+    note.textContent = "Capacity uses the staff entered for this date, or the general baseline.";
+    return;
+  }
   const plan = planOpenOrders(date);
   if (!plan.ready) {
     note.textContent = plan.reason;

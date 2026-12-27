@@ -8,7 +8,7 @@
   <title>Labor Intelligence</title>
   <link rel="stylesheet" href="styles.css?v=universal-imports-1">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=open-order-plan-1" defer></script>
+  <script src="app.js?v=open-order-plan-2" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -66,7 +66,7 @@
               </div>
             </div>
             <div class="schedule-recommendations" id="schedule-recommendations">
-              <div class="panel-heading"><div><span class="section-kicker">WORK ALLOCATION</span><h3>Plan for open orders</h3><p>Everything still open on the work date, planned by SLA deadline and staff capacity.</p></div></div>
+              <div class="panel-heading"><div><span class="section-kicker">WORK ALLOCATION</span><h3 id="work-allocation-title">Plan for open orders</h3><p id="work-allocation-help">Everything still open on the work date, planned by SLA deadline and staff capacity.</p></div></div>
               <div id="schedule-summary" class="schedule-summary"></div>
               <div class="analysis-table-wrap"><table class="analysis-table" id="schedule-table"><thead><tr><th>Department</th><th>Required Hours</th><th>Available Capacity</th><th>Remaining / Shortfall</th><th>Status</th></tr></thead><tbody></tbody></table></div>
               <p class="analysis-calculation-note" id="schedule-note"></p>
