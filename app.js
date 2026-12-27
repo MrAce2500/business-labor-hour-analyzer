@@ -555,11 +555,10 @@ function calculateActualLabor(workDate = null) {
     if (channel === "Retail" || channel === "Web" || channel === "Wholesale") {
       // Wholesale+VAS remains unmapped until VAS productivity standards are available.
       // Inventory / Stock Putaway is generated only by Receiving and Returns channels.
-      const activityChannel = channel === "Wholesale+VAS" ? "Wholesale" : channel;
       const isEcom = /^\s*e[\s_-]*com/i.test(String(valueFrom(row, "Channel")));
       const ruleName = isEcom ? "Ecom" : channel;
-      addWork(`Picking ${activityChannel}`, client, picked, row, "SLA Pick", ruleName);
-      addWork(`Packing ${activityChannel}`, client, packed, row, "SLA Pack", ruleName);
+      addWork(`Picking ${channel}`, client, picked, row, "SLA Pick", ruleName);
+      addWork(`Packing ${channel}`, client, packed, row, "SLA Pack", ruleName);
       return;
     }
 
@@ -915,7 +914,7 @@ function renderDataPage() {
       const row=detailBody.insertRow();
       if(item.laborHours===null||item.laborHours===undefined)row.classList.add("has-unmatched");
       [
-        item.orderId,orderTypeOf(source),clientNameOf(source),announcedDateOf(source),
+        item.orderId,orderTypeOf(source),clientNameOf(source),String(valueFrom(source,"Client ID")).trim()||"—",announcedDateOf(source),
         (item.activity||item.department),item.units.toLocaleString(undefined,{maximumFractionDigits:2}),
         item.uph===null?"Missing":displayNumber(item.uph),item.laborHours===null?"—":displayNumber(item.laborHours),
         item.slaDeadline||"—",item.uph===null?(item.rateMatchReason||"UPH missing"):"Matched",
