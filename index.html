@@ -34,11 +34,11 @@
       </header>
 
       <section class="page active-page" id="page-dashboard" data-page="dashboard">
-        <div class="page-intro"><span class="section-kicker">DAILY OPERATIONS</span><h2>Daily Dashboard</h2><p>Select a work date to see actual labor demand calculated from Sales Orders Start Date and client-specific UPH Goals. SLA scheduling does not move actual hours between dates.</p></div>
+        <div class="page-intro"><span class="section-kicker">DAILY OPERATIONS</span><h2>Daily Dashboard</h2><p>Select an order creation date to see labor demand from orders created on that date, calculated with client-specific UPH Goals.</p></div>
         <section class="panel daily-filter-panel">
           <label class="daily-date-label" for="analysis-date">WORK DATE</label>
           <input id="analysis-date" type="date">
-          <p>Actual workload is grouped by the Sales Orders Start Date. SLA deadlines do not redistribute these hours.</p>
+          <p>Dashboard workload is grouped by the Sales Orders Create Date. Start Date remains available separately for operational tracking.</p>
         </section>
         <section class="dashboard-analysis-top">
           <article class="panel analysis-panel">
@@ -80,7 +80,7 @@
         <section class="panel daily-filter-panel">
           <label class="daily-date-label" for="workload-week">SELECT WEEK</label>
           <input id="workload-week" type="week">
-          <p>Weeks run Monday through Sunday. Workload is grouped by Sales Orders Start Date.</p>
+          <p>Weeks run Monday through Sunday. Workload is grouped by Sales Orders Create Date.</p>
         </section>
         <section class="panel analysis-panel">
           <div class="panel-heading"><div><span class="section-kicker">WEEKLY OVERVIEW</span><h3 id="weekly-range-title">Selected week</h3><p id="weekly-workload-subtitle">Calculated from imported Sales Orders and UPH Goals.</p></div><span class="panel-icon">▥</span></div>
