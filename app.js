@@ -360,8 +360,12 @@ function allWorkbookRowsAsObjects(importKey) {
   for (const sheetName of workbook.sheetNames) {
     const sheetRows = workbook.sheets[sheetName] || [];
     const headers = (sheetRows[0] || []).map(normalizeHeader);
-    if (importKey === "salesOrders"
+    const sheetChannel = importKey === "salesOrders" ? channelCategory(sheetName) : null;
+    const isInboundSheet = ["Receiving", "Returns Web", "Returns Wholesale"].includes(sheetChannel);
+    if (importKey === "salesOrders" && !isInboundSheet
         && !["client id", "channel"].every(header => headers.includes(header))) continue;
+    if (importKey === "salesOrders" && isInboundSheet
+        && !["client id", "expected qty", "good qty", "damage qty"].every(header => headers.includes(header))) continue;
     if (importKey === "uphValues"
         && !["client id", "uph goal"].every(header => headers.includes(header))) continue;
     sheetRows.slice(1).forEach((sourceRow, index) => {
@@ -370,6 +374,19 @@ function allWorkbookRowsAsObjects(importKey) {
       if (!row) return;
       if (importKey === "uphValues" && !String(valueFrom(row, "Department")).trim()
           && !/^all departments( flat)?$/i.test(sheetName.trim())) row.department = sheetName.trim();
+      if (importKey === "salesOrders" && isInboundSheet) {
+        // Receiving/Returns tabs use their worksheet name as the activity, not a Channel column.
+        // Actual processed units are the good units plus damaged units handled.
+        row.channel = sheetChannel;
+        row["create date"] = valueFrom(row, "Created On");
+        row["start date"] = valueFrom(row, "Added On") || valueFrom(row, "Arrived On");
+        const good = valueFrom(row, "Good Qty");
+        const damaged = valueFrom(row, "Damage Qty");
+        const hasProcessedQty = String(good ?? "").trim() !== "" || String(damaged ?? "").trim() !== "";
+        row["total units"] = hasProcessedQty
+          ? numberValue(good) + numberValue(damaged)
+          : numberValue(valueFrom(row, "Expected Qty"));
+      }
       row._sourceSheet = sheetName;
       row._sourceRow = index + 2;
       row._sourceKey = importKey + "|" + sheetName + "|" + (index + 2);
