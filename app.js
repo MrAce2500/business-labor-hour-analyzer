@@ -501,7 +501,7 @@ function slaRuleDeadline(row, ruleName) {
   let days = rule.days;
   if (rule.type === "cutoff") {
     // With no time on the date, assume before the cutoff (the earlier deadline).
-    const time = announced.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?\b/i);
+    const time = created.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?\b/i);
     let hour = time ? Number(time[1]) : 0;
     if (time?.[3]) hour = (hour % 12) + (time[3].toUpperCase() === "PM" ? 12 : 0);
     // Exactly 2:00 PM and later use the after-cutoff value.
