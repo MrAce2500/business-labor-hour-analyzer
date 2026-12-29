@@ -226,7 +226,11 @@ function clientList() {
   return {rows, ids};
 }
 function clientIdKey(value) {
-  return String(value ?? "").trim().toLowerCase().replace(/^client\s*/i,"");
+  const key = String(value ?? "").trim().toLowerCase().replace(/^client\s*/i,"");
+  // Excel imports often store numeric client IDs with leading zeroes (for example,
+  // "01") while the Client page selector uses the unpadded form ("1").
+  // Treat those as the same ID, while preserving non-numeric IDs unchanged.
+  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, "") : key;
 }
 function selectedClientId() {
   const selected = document.getElementById("client-select")?.value || "";
