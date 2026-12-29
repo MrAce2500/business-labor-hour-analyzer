@@ -215,10 +215,17 @@ function saveClientUPHOverride(client, department, rate) {
   dataPageNeedsRender = true;
   return true;
 }
+function formatClientId(value) {
+  const raw = String(value ?? "").trim();
+  const prefix = /^client\\s*/i.test(raw) ? "Client " : "";
+  const id = raw.replace(/^client\\s*/i, "");
+  return /^\\d$/.test(id) ? prefix + id.padStart(2, "0") : raw;
+}
 function clientDisplayLabel(clientId, rows) {
   const match = rows.find(row => clientIdKey(valueFrom(row,"Client ID")) === clientIdKey(clientId));
   const name = match ? clientNameOf(match) : "";
-  return name && name.toLowerCase() !== String(clientId).toLowerCase() ? name + " · " + clientId : clientId;
+  const formattedId = formatClientId(clientId);
+  return name && name.toLowerCase() !== String(clientId).toLowerCase() ? name + " · " + formattedId : formattedId;
 }
 function clientList() {
   const rows = [...allWorkbookRowsAsObjects("salesOrders"), ...allWorkbookRowsAsObjects("forecastVolume"), ...getEffectiveUPHRows()];
@@ -287,12 +294,13 @@ function renderClientPage() {
   if (!suggestions.dataset.populated) {
     suggestions.replaceChildren(...Array.from({length:56},(_,index)=>{
       const number = index + 1;
-      const option = new Option(String(number), "Client " + number);
+      const clientNumber = String(number).padStart(2, "0");
+      const option = new Option("Client " + clientNumber, "Client " + clientNumber);
       return option;
     }));
     suggestions.dataset.populated = "true";
   }
-  if (!input.value.trim()) input.value = "01";
+  if (!input.value.trim()) input.value = "Client 01";
   renderClientDashboard();
   renderClientUPHTable();
 }
