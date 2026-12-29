@@ -832,6 +832,85 @@ function aggregateSalesOrderRows(rows) {
   return rows;
 }
 let loadAllOrderRows = null;
+
+function auditCell(row,value){const cell=row.insertCell();cell.textContent=value===null||value===undefined||value===""?"—":String(value);return cell;}
+function auditRowStatus(row,category,details){
+  if(isCancelledOrder(row))return "Excluded: cancelled";
+  if(!announcedDateOf(row))return "Excluded from dated Dashboard: missing/invalid Create Date";
+  if(!category)return "Excluded: unrecognized channel";
+  const channel=channelCategory(valueFrom(row,"Channel"));
+  if(channel==="Wholesale+VAS")return "Unsupported: Wholesale+VAS has no confirmed activity standards";
+  if(["Retail","Web","Wholesale"].includes(channel)){
+    const picked=numberValue(valueFrom(row,"Picked Units")),packed=numberValue(valueFrom(row,"Packed Units"));
+    if(!(picked>0)&&!(packed>0))return "No labor activity: Picked Units and Packed Units are zero/blank";
+  }else if(!(numberValue(valueFrom(row,"Total Units"))>0))return "No labor activity: Total Units is zero/blank";
+  return details.length?"Included in calculation":"No activity detail generated";
+}
+function runCalculationAudit(){
+  const selectedDate=document.getElementById("audit-date")?.value||"";
+  const salesWorkbook=importedWorkbooks.salesOrders,uphWorkbook=importedWorkbooks.uphValues;
+  const salesRows=allWorkbookRowsAsObjects("salesOrders"),calc=calculateActualLabor(selectedDate||null);
+  const detailByKey=new Map();
+  (calc.orderLaborDetails||[]).forEach(item=>{if(!detailByKey.has(item.sourceKey))detailByKey.set(item.sourceKey,[]);detailByKey.get(item.sourceKey).push(item);});
+  const summary=document.getElementById("audit-summary"),sheetsBody=document.querySelector("#audit-sheets tbody"),deptBody=document.querySelector("#audit-departments tbody"),rowsBody=document.querySelector("#audit-rows tbody");
+  if(!summary||!sheetsBody||!deptBody||!rowsBody)return;
+  summary.replaceChildren();sheetsBody.replaceChildren();deptBody.replaceChildren();rowsBody.replaceChildren();
+  const rawSales=[];
+  if(salesWorkbook)for(const sheetName of salesWorkbook.sheetNames){
+    const source=salesWorkbook.sheets[sheetName]||[],headers=(source[0]||[]).map(normalizeHeader),sheetChannel=channelCategory(sheetName);
+    const inbound=["Receiving","Returns Web","Returns Wholesale"].includes(sheetChannel);
+    const required=inbound?["client id","expected qty","good qty","damage qty"]:["client id","channel"];
+    const missing=required.filter(name=>!headers.includes(name));
+    const nonempty=source.slice(1).map((values,index)=>({values,index})).filter(x=>x.values.some(v=>v!==null&&v!==""));
+    const recognized=missing.length===0,tr=sheetsBody.insertRow();
+    auditCell(tr,"Sales Orders");auditCell(tr,sheetName);auditCell(tr,nonempty.length);auditCell(tr,recognized?nonempty.length:0);auditCell(tr,recognized?0:nonempty.length);
+    auditCell(tr,recognized?"Recognized · "+(source[0]||[]).join(" | "):"Skipped · missing: "+missing.join(", "));
+    nonempty.forEach(item=>{
+      const row=rowsAsObjects([source[0]||[],item.values])[0]||{};
+      if(recognized){
+        if(inbound){row.channel=sheetChannel;row["create date"]=valueFrom(row,"Created On");row["start date"]=valueFrom(row,"Added On")||valueFrom(row,"Arrived On");
+          const good=valueFrom(row,"Good Qty"),damage=valueFrom(row,"Damage Qty"),has=String(good??"").trim()!==""||String(damage??"").trim()!=="";
+          row["total units"]=has?numberValue(good)+numberValue(damage):numberValue(valueFrom(row,"Expected Qty"));}
+        row._sourceSheet=sheetName;row._sourceRow=item.index+2;row._sourceKey="salesOrders|"+sheetName+"|"+(item.index+2);
+      }
+      rawSales.push({row,sheet:sheetName,rowNumber:item.index+2,recognized});
+    });
+  }
+  if(uphWorkbook)for(const sheetName of uphWorkbook.sheetNames){
+    const source=uphWorkbook.sheets[sheetName]||[],headers=(source[0]||[]).map(normalizeHeader),nonempty=source.slice(1).filter(r=>r.some(v=>v!==null&&v!==""));
+    const missing=["client id","uph goal"].filter(name=>!headers.includes(name)),recognized=missing.length===0,tr=sheetsBody.insertRow();
+    auditCell(tr,"UPH Values");auditCell(tr,sheetName);auditCell(tr,nonempty.length);auditCell(tr,recognized?nonempty.length:0);auditCell(tr,recognized?0:nonempty.length);
+    auditCell(tr,recognized?"Rate rows readable · Department may be inferred from worksheet name":"Skipped · missing: "+missing.join(", "));
+  }
+  const datedRaw=rawSales.filter(item=>!selectedDate||announcedDateOf(item.row)===selectedDate);
+  const byDept=new Map((calc.items||[]).map(item=>[item.department,item]));
+  ["Inventory / Stock","Picking","Packing","Receiving","Returns"].forEach(name=>{const item=byDept.get(name),tr=deptBody.insertRow();auditCell(tr,name);auditCell(tr,item?.units||0);auditCell(tr,item?.matchedUnits||0);auditCell(tr,item?.unmatchedUnits||0);auditCell(tr,Number(item?.hours||0).toFixed(6));});
+  const cards=[["Raw Sales Order rows",rawSales.length],["Recognized Sales Order rows",salesRows.length],["Rows on selected date",datedRaw.length],["Dashboard labor hours",Number(calc.totalHours||0).toFixed(6)],["Unmatched mapped units",Number(calc.unmatchedUnits||0).toLocaleString()],["Unsupported channel units",Number(calc.unsupportedChannelUnits||0).toLocaleString()]];
+  cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="analysis-stat";const span=document.createElement("span");span.textContent=label.toUpperCase();const strong=document.createElement("strong");strong.textContent=String(value);card.append(span,strong);summary.append(card);});
+  let rendered=0;const maxRows=2500;
+  datedRaw.forEach(({row,sheet,rowNumber,recognized})=>{
+    if(rendered>=maxRows)return;
+    const key="salesOrders|"+sheet+"|"+rowNumber,category=channelCategory(valueFrom(row,"Channel"))||channelCategory(sheet),details=detailByKey.get(key)||[];
+    const status=!recognized?"Excluded before import: required headers not recognized":auditRowStatus(row,category,details);
+    const write=(item=null)=>{
+      if(rendered>=maxRows)return;const tr=rowsBody.insertRow();
+      auditCell(tr,sheet+" · "+rowNumber);auditCell(tr,valueFrom(row,"Order ID"));auditCell(tr,valueFrom(row,"Client ID"));auditCell(tr,valueFrom(row,"Channel")||category);auditCell(tr,announcedDateOf(row));
+      auditCell(tr,item?.activity||"—");auditCell(tr,item?.units??"—");auditCell(tr,item?.uph??"—");auditCell(tr,item?.laborHours==null?"0":Number(item.laborHours).toFixed(6));
+      auditCell(tr,item?(item.rateMatchStatus==="matched"?"Included · matched":item.rateMatchStatus+": "+item.rateMatchReason):status);
+      auditCell(tr,(item?.uphSources||[]).map(x=>x.sheet+" row "+x.row).join("; "));rendered++;
+    };
+    if(details.length)details.forEach(write);else write();
+  });
+  document.getElementById("audit-status").textContent="Audit complete · "+rawSales.length.toLocaleString()+" raw Sales Order rows across "+(salesWorkbook?.sheetNames.length||0)+" worksheet(s); "+rawSales.filter(x=>!x.recognized).length.toLocaleString()+" rows were on worksheets the current importer skips. "+(selectedDate?"Create Date "+selectedDate+".":"All dates.")+" Calculation logic and source workbooks were not changed.";
+  document.getElementById("audit-row-note").textContent="Rendered "+rendered.toLocaleString()+" trace rows (maximum 2,500). Each generated activity is listed separately; unmatched or ambiguous UPH rates are identified.";
+}
+function initializeCalculationAudit(){
+  const input=document.getElementById("audit-date");
+  if(input&&!input.value)input.value=document.getElementById("analysis-date")?.value||"";
+  document.getElementById("audit-run")?.addEventListener("click",runCalculationAudit);
+  input?.addEventListener("change",runCalculationAudit);
+}
+
 function renderDataPage() {
   loadAllOrderRows = null;
   const orderBody=document.querySelector("#data-orders-table tbody");
@@ -2087,5 +2166,6 @@ if(universalDrop){
   universalDrop.addEventListener("drop",event=>{event.preventDefault();importUniversalFiles(event.dataTransfer.files);});
 }
 
+initializeCalculationAudit();
 updateDashboard();
 restoreSavedImports();
