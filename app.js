@@ -292,7 +292,7 @@ function renderClientPage() {
     }));
     suggestions.dataset.populated = "true";
   }
-  if (!input.value.trim()) input.value = "Client 1";
+  if (!input.value.trim()) input.value = "01";
   renderClientDashboard();
   renderClientUPHTable();
 }
