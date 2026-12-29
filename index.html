@@ -49,7 +49,7 @@
             </div>
             <div class="analysis-empty" id="daily-analysis-empty">
               <strong>Waiting for daily data</strong>
-              <p>Import Sales Orders and UPH Values to calculate labor for the selected day.</p>
+              <p>Load Sales Orders and UPH Values below to calculate labor for the selected day.</p>
             </div>
             <div class="analysis-results" id="daily-analysis-results" hidden>
               <div class="analysis-summary-grid">
@@ -126,7 +126,7 @@
           <p>Weeks run Monday through Sunday. Workload is grouped by Sales Orders Create Date.</p>
         </section>
         <section class="panel analysis-panel">
-          <div class="panel-heading"><div><span class="section-kicker">WEEKLY OVERVIEW</span><h3 id="weekly-range-title">Selected week</h3><p id="weekly-workload-subtitle">Calculated from imported Sales Orders and UPH Goals.</p></div><span class="panel-icon">▥</span></div>
+          <div class="panel-heading"><div><span class="section-kicker">WEEKLY OVERVIEW</span><h3 id="weekly-range-title">Selected week</h3><p id="weekly-workload-subtitle">Calculated from Sales Orders and UPH Goals.</p></div><span class="panel-icon">▥</span></div>
           <div class="analysis-empty" id="weekly-workload-empty"><strong>Waiting for weekly data</strong><p>Import Sales Orders and UPH Values to calculate weekly workload.</p></div>
           <div class="analysis-results" id="weekly-workload-results" hidden>
             <div class="analysis-summary-grid">
@@ -174,18 +174,6 @@
           <div class="analysis-table-wrap data-table-wrap"><table class="analysis-table data-table" id="data-source-table"><tbody><tr><td class="empty-state">Import Sales Orders to inspect the original source fields.</td></tr></tbody></table></div>
         </section>
 
-        <section class="panel data-panel audit-panel">
-          <div class="panel-heading"><div><span class="section-kicker">DIAGNOSTIC · READ ONLY</span><h3>Calculation audit</h3><p>Traces original imported rows through the current calculation rules. This report does not change labor calculations or workbook data.</p></div><span class="panel-icon">⌕</span></div>
-          <div class="audit-controls"><label>CREATE DATE <input id="audit-date" type="date"></label><button class="dashboard-action" id="audit-run" type="button">Run audit</button></div>
-          <p class="analysis-calculation-note" id="audit-status" aria-live="polite">The audit reads workbook data already saved in this browser. Source files are not uploaded.</p>
-          <div class="analysis-summary-grid audit-summary-grid" id="audit-summary"></div>
-          <h4>Workbook and worksheet coverage</h4>
-          <div class="analysis-table-wrap"><table class="analysis-table audit-table" id="audit-sheets"><thead><tr><th>Workbook</th><th>Worksheet</th><th>Raw non-empty rows</th><th>Recognized rows</th><th>Excluded rows</th><th>Header / recognition result</th></tr></thead><tbody></tbody></table></div>
-          <h4>Daily totals by department</h4>
-          <div class="analysis-table-wrap"><table class="analysis-table audit-table" id="audit-departments"><thead><tr><th>Department</th><th>Activity units</th><th>Matched units</th><th>Unmatched units</th><th>Labor hours</th></tr></thead><tbody></tbody></table></div>
-          <h4>Row-by-row trace</h4><p class="analysis-calculation-note" id="audit-row-note">Every source row for the selected Create Date is classified, including cancelled, unsupported, zero-activity, and skipped rows.</p>
-          <div class="analysis-table-wrap audit-row-wrap"><table class="analysis-table audit-table" id="audit-rows"><thead><tr><th>Source sheet / row</th><th>Order ID</th><th>Client ID</th><th>Channel</th><th>Create Date</th><th>Activity</th><th>Units</th><th>UPH Goal</th><th>Hours</th><th>Result / reason</th><th>UPH source</th></tr></thead><tbody></tbody></table></div>
-        </section>
       </section>
 
       <section class="page" id="page-staff" data-page="staff" hidden>
@@ -198,28 +186,8 @@
       </section>
 
       <section class="page" id="page-imports" data-page="imports" hidden>
-        <div class="page-intro"><span class="section-kicker">DATA INTAKE & STANDARDIZATION</span><h2>Imports</h2><p>Upload any workbook, inspect every worksheet, and convert useful fields into a consistent local data structure. Original files remain saved in this browser.</p></div>
+        <div class="page-intro"><span class="section-kicker">DATA INPUTS</span><h2>Imports</h2><p>Manage the four source files used by Labor Intelligence: Sales Orders, UPH Values, Shift Schedule, and Forecasted Volume.</p></div>
 
-        <section class="panel universal-import-panel">
-          <div class="panel-heading"><div><span class="section-kicker">UNIVERSAL WORKBOOK INTAKE</span><h3>Import any workbook</h3><p>Upload multiple Excel or CSV files. Every worksheet is analyzed independently; unfamiliar columns and raw values are preserved.</p></div><span class="panel-icon">⇧</span></div>
-          <label class="drop-zone universal-drop-zone" id="universal-drop-zone" for="universal-file-input">
-            <span class="upload-symbol">↑</span><strong>Drop any workbook here</strong>
-            <span>or <u>browse files</u> · You can select multiple files</span>
-            <small>Excel (.xlsx, .xls) and CSV · No fixed column names required</small>
-            <input id="universal-file-input" type="file" accept=".xlsx,.xls,.csv" multiple>
-          </label>
-          <p class="universal-import-status" id="universal-import-status" aria-live="polite">Files are analyzed and stored locally in this browser. They are not uploaded to GitHub.</p>
-          <div class="universal-workbooks-list" id="universal-workbooks-list"><p class="empty-state">No universal workbooks imported yet.</p></div>
-        </section>
-
-        <section class="panel universal-analysis-panel">
-          <div class="panel-heading"><div><span class="section-kicker">STANDARDIZED DATA VIEW</span><h3 id="universal-analysis-title">Worksheet analysis</h3><p id="universal-analysis-caption">Choose a worksheet above to inspect detected fields, data quality, and the standardized record layout.</p></div><span class="preview-count" id="universal-analysis-count">No worksheet selected</span></div>
-          <div id="universal-analysis-content"><p class="empty-state">Your worksheet analysis will appear here.</p></div>
-        </section>
-
-        <details class="legacy-imports" open>
-          <summary>Existing calculation inputs</summary>
-          <p class="legacy-imports-note">These four connected inputs continue feeding the current labor calculations. The universal importer above is separate for now: its standardized records are saved and inspectable, but are not silently substituted into calculations until their field mappings are confirmed.</p>
 
         <section class="import-card import-card-primary" data-import="salesOrders">
           <div class="import-card-heading">
@@ -295,7 +263,6 @@
           <div class="panel-heading preview-heading"><div><span class="section-kicker">SOURCE PREVIEW</span><h3 id="import-preview-title">No worksheet selected</h3><p id="import-preview-caption">After importing a workbook, choose its worksheet to inspect a sample of the data.</p></div><span class="preview-count" id="import-preview-count">0 records</span></div>
           <div class="table-wrap"><table id="import-preview-table"><tbody><tr><td class="empty-state">Your imported data preview will appear here.</td></tr></tbody></table></div>
         </section>
-        </details>
       </section>
 
       
