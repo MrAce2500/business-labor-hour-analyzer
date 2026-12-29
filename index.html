@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#f4eee4">
   <meta name="description" content="A private-first workspace for operational labor analysis and workforce planning.">
   <title>Labor Intelligence</title>
-  <link rel="stylesheet" href="styles.css?v=universal-imports-1">
+  <link rel="stylesheet" href="styles.css?v=client-input-date-sync-2">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=worksheet-normalization-1" defer></script>
+  <script src="app.js?v=client-input-date-sync-2" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -79,7 +79,7 @@
       <section class="page" id="page-client" data-page="client" hidden>
         <div class="page-intro"><span class="section-kicker">CLIENT INTELLIGENCE</span><h2>Client</h2><p>Review one client's actual and forecast workload, and maintain their UPH standards without replacing the source workbook.</p></div>
         <section class="panel client-filter-panel">
-          <label>CLIENT<select id="client-select"><option value="">Select a client</option></select></label>
+          <label for="client-select">CLIENT<input id="client-select" type="text" list="client-options" value="Client 1" placeholder="Type or choose Client 1–56" autocomplete="off"><datalist id="client-options"></datalist></label>
           <label>WORK DATE<input id="client-date" type="date"></label>
         </section>
         <div class="client-subtabs" role="tablist" aria-label="Client sections">
