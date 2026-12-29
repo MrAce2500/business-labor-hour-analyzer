@@ -1281,11 +1281,14 @@ function renderDataPage() {
   const previousType=typeFilter.value;
   typeFilter.replaceChildren(new Option("All order types",""),...types.map(type=>new Option(type,type)));
   if(types.includes(previousType))typeFilter.value=previousType;
-  const search=document.getElementById("data-search").value.trim().toLowerCase();
+  const clientSearch=document.getElementById("data-client-filter").value.trim().toLowerCase();
+  const chosenDate=document.getElementById("data-date-filter").value;
   const chosenType=typeFilter.value;
   const visible=sales.filter(row=>{
-    const text=[valueFrom(row,"Order ID"),orderTypeOf(row),clientNameOf(row),valueFrom(row,"Client ID"),valueFrom(row,"Status"),announcedDateOf(row),dateKey(valueFrom(row,"Start Date"))].join(" ").toLowerCase();
-    return (!search||text.includes(search))&&(!chosenType||orderTypeOf(row)===chosenType);
+    const clientText=[clientNameOf(row),valueFrom(row,"Client ID")].join(" ").toLowerCase();
+    return (!clientSearch||clientText.includes(clientSearch))&&
+      (!chosenDate||announcedDateOf(row)===chosenDate)&&
+      (!chosenType||orderTypeOf(row)===chosenType);
   });
   const orderRenderLimit = 250;
   let orderOffset = 0;
@@ -1398,7 +1401,8 @@ function exportDataCsv() {
   link.href=url;link.download="labor-intelligence-order-labor.csv";link.click();
   URL.revokeObjectURL(url);
 }
-document.getElementById("data-search")?.addEventListener("input",renderDataPage);
+document.getElementById("data-client-filter")?.addEventListener("input",renderDataPage);
+document.getElementById("data-date-filter")?.addEventListener("change",renderDataPage);
 document.getElementById("data-type-filter")?.addEventListener("change",renderDataPage);
 document.getElementById("data-export")?.addEventListener("click",exportDataCsv);
 
