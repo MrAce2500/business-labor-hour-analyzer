@@ -216,7 +216,7 @@ function saveClientUPHOverride(client, department, rate) {
   return true;
 }
 function clientDisplayLabel(clientId, rows) {
-  const match = rows.find(row => String(valueFrom(row,"Client ID")).trim().toLowerCase() === String(clientId).trim().toLowerCase());
+  const match = rows.find(row => clientIdKey(valueFrom(row,"Client ID")) === clientIdKey(clientId));
   const name = match ? clientNameOf(match) : "";
   return name && name.toLowerCase() !== String(clientId).toLowerCase() ? name + " · " + clientId : clientId;
 }
@@ -226,7 +226,7 @@ function clientList() {
   return {rows, ids};
 }
 function clientIdKey(value) {
-  return String(value ?? "").trim().toLowerCase().replace(/^client\\s*/,"");
+  return String(value ?? "").trim().toLowerCase().replace(/^client\s*/i,"");
 }
 function selectedClientId() {
   const selected = document.getElementById("client-select")?.value || "";
@@ -237,7 +237,7 @@ function selectedClientId() {
 function syncClientDateFromDashboard() {
   const input = document.getElementById("client-date");
   const dashboardDate = document.getElementById("analysis-date")?.value || "";
-  if (input && !input.dataset.userChanged) input.value = dashboardDate;
+  if (input && dashboardDate) input.value = dashboardDate;
 }
 function setClientTab(tab) {
   const overview = tab === "overview";
@@ -277,14 +277,17 @@ function calculateClientForecast(client, date) {
   return {ready:rows.length>0,hours,unmatchedUnits,rows:rows.length,matchedRows};
 }
 function renderClientPage() {
-  const select = document.getElementById("client-select");
-  if (!select) return;
-  const current = select.value || "Client 1";
-  select.replaceChildren(...Array.from({length:56},(_,index)=>{
-    const label = "Client " + (index + 1);
-    return new Option(label,label);
-  }));
-  select.value = /^Client ([1-9]|[1-5][0-9])$/.test(current) && Number(current.slice(7)) <= 56 ? current : "Client 1";
+  const input = document.getElementById("client-select");
+  const suggestions = document.getElementById("client-options");
+  if (!input || !suggestions) return;
+  if (!suggestions.dataset.populated) {
+    suggestions.replaceChildren(...Array.from({length:56},(_,index)=>{
+      const label = "Client " + (index + 1);
+      return new Option(label,label);
+    }));
+    suggestions.dataset.populated = "true";
+  }
+  if (!input.value.trim()) input.value = "Client 1";
   renderClientDashboard();
   renderClientUPHTable();
 }
@@ -364,8 +367,9 @@ function renderClientUPHTable() {
   const header=document.querySelector("#client-uph-table thead tr");
   if(header && header.cells.length===4){const th=document.createElement("th");th.textContent="";header.append(th);}
 }
+document.getElementById("client-select")?.addEventListener("input",()=>{renderClientDashboard();renderClientUPHTable();});
 document.getElementById("client-select")?.addEventListener("change",()=>{renderClientDashboard();renderClientUPHTable();});
-document.getElementById("client-date")?.addEventListener("change",event=>{event.currentTarget.dataset.userChanged="true";renderClientDashboard();});
+document.getElementById("client-date")?.addEventListener("change",()=>renderClientDashboard());
 document.querySelectorAll("[data-client-tab]").forEach(button=>button.addEventListener("click",()=>setClientTab(button.dataset.clientTab)));
 
 function showPage(pageName) {
@@ -394,7 +398,11 @@ if (dailyDateInput) {
   const now = new Date();
   dailyDateInput.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
 }
-document.getElementById("analysis-date")?.addEventListener("change", updateDailyDashboard);
+document.getElementById("analysis-date")?.addEventListener("change", () => {
+  updateDailyDashboard();
+  syncClientDateFromDashboard();
+  if (document.getElementById("page-client") && !document.getElementById("page-client").hidden) renderClientDashboard();
+});
 
 document.addEventListener("click", event => {
   const link = event.target.closest("[data-page-link]");
