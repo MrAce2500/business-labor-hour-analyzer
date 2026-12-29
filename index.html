@@ -20,6 +20,7 @@
       <div class="workspace-label">WORKSPACE</div>
       <nav aria-label="Main navigation">
         <a class="nav-link active" href="#dashboard" data-page-link="dashboard"><span>▦</span> Dashboard</a>
+        <a class="nav-link" href="#client" data-page-link="client"><span>▣</span> Client</a>
         <a class="nav-link" href="#weekly" data-page-link="weekly"><span>▤</span> Weekly Workload</a>
         <a class="nav-link" href="#data" data-page-link="data"><span>▦</span> Data</a>
         <a class="nav-link" href="#staff" data-page-link="staff"><span>♙</span> Staff</a>
@@ -72,6 +73,39 @@
               <p class="analysis-calculation-note" id="schedule-note"></p>
             </div>
           </article>
+        </section>
+      </section>
+
+      <section class="page" id="page-client" data-page="client" hidden>
+        <div class="page-intro"><span class="section-kicker">CLIENT INTELLIGENCE</span><h2>Client</h2><p>Review one client's actual and forecast workload, and maintain their UPH standards without replacing the source workbook.</p></div>
+        <section class="panel client-filter-panel">
+          <label>CLIENT<select id="client-select"><option value="">Select a client</option></select></label>
+          <label>WORK DATE<input id="client-date" type="date"></label>
+        </section>
+        <div class="client-subtabs" role="tablist" aria-label="Client sections">
+          <button type="button" class="client-subtab active" data-client-tab="overview" role="tab" aria-selected="true">Dashboard</button>
+          <button type="button" class="client-subtab" data-client-tab="uph" role="tab" aria-selected="false">UPH Values</button>
+        </div>
+        <section id="client-overview-panel" class="client-tab-panel">
+          <div class="analysis-summary-grid client-summary-grid">
+            <div class="analysis-stat"><span>ACTUAL LABOR</span><strong id="client-actual-total">—</strong><small>Hours from non-cancelled orders</small></div>
+            <div class="analysis-stat"><span>FORECAST LABOR</span><strong id="client-forecast-total">—</strong><small>Hours from forecasted volume</small></div>
+            <div class="analysis-stat"><span>ACTUAL ORDER LINES</span><strong id="client-order-count">—</strong><small>Lines created on selected date</small></div>
+          </div>
+          <section class="panel analysis-panel client-chart-panel">
+            <div class="panel-heading"><div><span class="section-kicker">DAILY CLIENT WORKLOAD</span><h3>Forecast vs. actual labor</h3><p id="client-chart-subtitle">Choose a client and date.</p></div><span class="panel-icon">▥</span></div>
+            <div id="client-workload-chart" class="labor-chart"></div>
+            <p class="analysis-calculation-note" id="client-workload-note"></p>
+            <div class="analysis-table-wrap"><table class="analysis-table" id="client-workload-table"><thead><tr><th>Department</th><th>Actual Hours</th><th>Forecast Hours</th><th>Difference</th></tr></thead><tbody></tbody></table></div>
+          </section>
+        </section>
+        <section id="client-uph-panel" class="client-tab-panel" hidden>
+          <section class="panel data-panel">
+            <div class="panel-heading"><div><span class="section-kicker">CLIENT PRODUCTIVITY STANDARDS</span><h3>UPH Values</h3><p>Edit a client's UPH Goal here. Changes are saved in this browser and used in subsequent labor calculations; the imported workbook remains unchanged.</p></div><span class="panel-icon">↗</span></div>
+            <p class="analysis-calculation-note" id="client-uph-note">Select a client to view their activity standards.</p>
+            <div class="analysis-table-wrap"><table class="analysis-table client-uph-table" id="client-uph-table"><thead><tr><th>Activity / Department</th><th>Imported UPH Goal</th><th>Active UPH Goal</th><th>Source</th></tr></thead><tbody></tbody></table></div>
+            <p class="staff-help">UPH Goal is the operating rate used for labor calculations. Tier and Stretch Goal are not used. Edits override imported rates for this client only.</p>
+          </section>
         </section>
       </section>
 
