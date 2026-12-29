@@ -319,54 +319,95 @@ function renderClientWeeklySummary(client, selectedDate) {
     noteEl.textContent = "Select a client and work date to compare the full week's forecast with actual labor.";
     return;
   }
+
+  // Define one inclusive Monday–Sunday window, then filter the complete
+  // imported datasets directly. This avoids relying on daily page calculations.
   const mondayKey = isoWeekStart(isoWeekValueForDate(selectedDate));
   if (!mondayKey) return;
   const monday = new Date(mondayKey + "T12:00:00");
-  const days = Array.from({length:7},(_,index)=>{
-    const day = new Date(monday);
-    day.setDate(monday.getDate()+index);
-    return localDateKey(day);
-  });
   const sunday = new Date(monday);
   sunday.setDate(monday.getDate()+6);
+  const sundayKey = localDateKey(sunday);
   const range = monday.toLocaleDateString(undefined,{month:"short",day:"numeric"}) + " – " +
     sunday.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
   rangeEl.textContent = range;
-  let actualTotal = 0, forecastTotal = 0, forecastRows = 0, actualReady = true, forecastUnmatched = 0;
-  days.forEach(day => {
-    const actual = calculateActualLabor(day);
-    if (!actual.ready) actualReady = false;
-    (actual.orderLaborDetails || []).forEach(item => {
-      if (clientIdKey(item.clientId) === clientIdKey(client) &&
-          item.laborHours !== null && item.laborHours !== undefined) actualTotal += Number(item.laborHours) || 0;
+
+  const inWeek = value => {
+    const key = dateKey(value);
+    return !!key && key >= mondayKey && key <= sundayKey;
+  };
+  const clientKey = clientIdKey(client);
+  const salesRows = allWorkbookRowsAsObjects("salesOrders").filter(row =>
+    clientIdKey(valueFrom(row,"Client ID")) === clientKey &&
+    inWeek(valueFrom(row,"Create Date","Created On","Date Announced","Announced Date","Date Announced to Warehouse")) &&
+    !isCancelledOrder(row)
+  );
+  const actualCalculation = calculateActualLabor();
+  let actualTotal = 0;
+  if (actualCalculation.ready) {
+    (actualCalculation.orderLaborDetails || []).forEach(item => {
+      if (clientIdKey(item.clientId) === clientKey && inWeek(item.createDate) &&
+          item.laborHours !== null && item.laborHours !== undefined) {
+        actualTotal += Number(item.laborHours) || 0;
+      }
     });
-    const forecast = calculateClientForecast(client, day);
-    forecastTotal += [...forecast.hours.values()].reduce((sum,value)=>sum+value,0);
-    forecastRows += forecast.rows;
-    forecastUnmatched += forecast.unmatchedUnits;
+  }
+
+  const forecastRows = allWorkbookRowsAsObjects("forecastVolume").filter(row =>
+    clientIdKey(valueFrom(row,"Client ID")) === clientKey &&
+    inWeek(valueFrom(row,"Date","Forecast Date"))
+  );
+  const uphIndex = buildUPHRateIndex(getEffectiveUPHRows());
+  let forecastTotal = 0, forecastUnmatched = 0;
+  const addForecastActivity = (activity, units) => {
+    if (!(units > 0)) return;
+    const match = resolveUPHRate(uphIndex, client, activity);
+    if (match.rate) forecastTotal += units / match.rate;
+    else forecastUnmatched += units;
+  };
+  forecastRows.forEach(row => {
+    const channel = channelCategory(valueFrom(row,"Channel","Business Unit","Sales Channel"));
+    const units = numberValue(valueFrom(row,"Volume (Units)","Volume","Forecast Volume","Units"));
+    if (!(units > 0)) return;
+    if (["Retail","Web","Wholesale"].includes(channel)) {
+      addForecastActivity("Picking " + channel,units);
+      addForecastActivity("Packing " + channel,units);
+    } else if (channel === "Receiving") {
+      addForecastActivity("Receiving",units);
+      addForecastActivity("Putaway Receiving",units);
+    } else if (channel === "Returns Web" || channel === "Returns Wholesale") {
+      addForecastActivity(channel,units);
+      addForecastActivity("Putaway Returns",units);
+    } else {
+      forecastUnmatched += units;
+    }
   });
-  actualEl.textContent = actualReady ? actualTotal.toFixed(2) + " hrs" : "Unavailable";
-  forecastEl.textContent = forecastRows ? forecastTotal.toFixed(2) + " hrs" : "No data";
-  if (!actualReady || !forecastRows) {
+
+  actualEl.textContent = actualCalculation.ready ? actualTotal.toFixed(2) + " hrs" : "Unavailable";
+  forecastEl.textContent = forecastRows.length ? forecastTotal.toFixed(2) + " hrs" : "No data";
+  if (!actualCalculation.ready || !forecastRows.length) {
     varianceEl.textContent = "—";
-    verdictEl.textContent = !actualReady ? "Actual data unavailable" : "Forecast data unavailable";
-    noteEl.textContent = !actualReady
+    verdictEl.textContent = !actualCalculation.ready ? "Actual data unavailable" : "Forecast data unavailable";
+    noteEl.textContent = !actualCalculation.ready
       ? "Import Sales Orders and UPH Values to calculate actual labor for this week."
       : "No forecast rows were found for this client during the selected Monday–Sunday week.";
     return;
   }
+
   const difference = forecastTotal - actualTotal;
   const absDifference = Math.abs(difference);
   varianceEl.textContent = (difference > 0 ? "+" : difference < 0 ? "−" : "") + absDifference.toFixed(2) + " hrs";
   verdictEl.textContent = difference > 0.005 ? "Overpredicted labor" :
     difference < -0.005 ? "Underpredicted labor" : "Forecast matched actual";
-  const percent = actualTotal > 0 ? " (" + (Math.abs(difference)/actualTotal*100).toFixed(1) + "% of actual)" : "";
+  const percent = actualTotal > 0 ? " (" + (absDifference/actualTotal*100).toFixed(1) + "% of actual)" : "";
   noteEl.textContent = (difference > 0.005
     ? "The forecast was higher than actual labor by " + absDifference.toFixed(2) + " hours."
     : difference < -0.005
       ? "The forecast was lower than actual labor by " + absDifference.toFixed(2) + " hours."
       : "The forecast and actual labor were effectively equal for this week.") +
-    percent + ". " + (forecastUnmatched ? forecastUnmatched.toLocaleString() + " forecast units had no matching UPH rate and are excluded from forecast hours." : "");
+    percent + ". " + salesRows.length.toLocaleString() + " non-cancelled sales-order lines and " +
+    forecastRows.length.toLocaleString() + " forecast rows were included. " +
+    (forecastUnmatched ? forecastUnmatched.toLocaleString() + " forecast units had no matching UPH rate and are excluded from forecast hours." : "");
 }
 function renderClientDashboard() {
   const client = selectedClientId();
