@@ -130,6 +130,19 @@
           <div class="panel-heading"><div><span class="section-kicker">SOURCE DATA</span><h3>Original Sales Order fields</h3><p>All columns from the first imported Sales Orders worksheet, retained for reference.</p></div><span class="panel-icon">≡</span></div>
           <div class="analysis-table-wrap data-table-wrap"><table class="analysis-table data-table" id="data-source-table"><tbody><tr><td class="empty-state">Import Sales Orders to inspect the original source fields.</td></tr></tbody></table></div>
         </section>
+
+        <section class="panel data-panel audit-panel">
+          <div class="panel-heading"><div><span class="section-kicker">DIAGNOSTIC · READ ONLY</span><h3>Calculation audit</h3><p>Traces original imported rows through the current calculation rules. This report does not change labor calculations or workbook data.</p></div><span class="panel-icon">⌕</span></div>
+          <div class="audit-controls"><label>CREATE DATE <input id="audit-date" type="date"></label><button class="dashboard-action" id="audit-run" type="button">Run audit</button></div>
+          <p class="analysis-calculation-note" id="audit-status" aria-live="polite">The audit reads workbook data already saved in this browser. Source files are not uploaded.</p>
+          <div class="analysis-summary-grid audit-summary-grid" id="audit-summary"></div>
+          <h4>Workbook and worksheet coverage</h4>
+          <div class="analysis-table-wrap"><table class="analysis-table audit-table" id="audit-sheets"><thead><tr><th>Workbook</th><th>Worksheet</th><th>Raw non-empty rows</th><th>Recognized rows</th><th>Excluded rows</th><th>Header / recognition result</th></tr></thead><tbody></tbody></table></div>
+          <h4>Daily totals by department</h4>
+          <div class="analysis-table-wrap"><table class="analysis-table audit-table" id="audit-departments"><thead><tr><th>Department</th><th>Activity units</th><th>Matched units</th><th>Unmatched units</th><th>Labor hours</th></tr></thead><tbody></tbody></table></div>
+          <h4>Row-by-row trace</h4><p class="analysis-calculation-note" id="audit-row-note">Every source row for the selected Create Date is classified, including cancelled, unsupported, zero-activity, and skipped rows.</p>
+          <div class="analysis-table-wrap audit-row-wrap"><table class="analysis-table audit-table" id="audit-rows"><thead><tr><th>Source sheet / row</th><th>Order ID</th><th>Client ID</th><th>Channel</th><th>Create Date</th><th>Activity</th><th>Units</th><th>UPH Goal</th><th>Hours</th><th>Result / reason</th><th>UPH source</th></tr></thead><tbody></tbody></table></div>
+        </section>
       </section>
 
       <section class="page" id="page-staff" data-page="staff" hidden>
