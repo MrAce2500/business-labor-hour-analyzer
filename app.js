@@ -188,6 +188,175 @@ async function readSavedWorkbooks() {
   });
 }
 
+const CLIENT_UPH_STORAGE_KEY = "labor-intelligence-client-uph-v1";
+let clientUPHOverrides = {};
+try { clientUPHOverrides = JSON.parse(localStorage.getItem(CLIENT_UPH_STORAGE_KEY) || "{}") || {}; } catch (error) { clientUPHOverrides = {}; }
+function clientUPHKey(client, department) {
+  return String(client || "").trim().toLowerCase() + "|" + normalizeUPHDepartment(department);
+}
+function getEffectiveUPHRows() {
+  const imported = allWorkbookRowsAsObjects("uphValues");
+  const overriddenKeys = new Set(Object.keys(clientUPHOverrides));
+  const rows = imported.filter(row => !overriddenKeys.has(clientUPHKey(valueFrom(row,"Client ID"), valueFrom(row,"Department"))));
+  Object.entries(clientUPHOverrides).forEach(([key, rate]) => {
+    const [client, department] = key.split("|");
+    if (!(Number(rate) > 0)) return;
+    rows.push({"client id":client,"department":department,"uph goal":Number(rate),_sourceSheet:"Client tab override",_sourceRow:"Local"});
+  });
+  return rows;
+}
+function saveClientUPHOverride(client, department, rate) {
+  const key = clientUPHKey(client, department);
+  const value = Number(rate);
+  if (!(value > 0) || !Number.isFinite(value)) return false;
+  clientUPHOverrides[key] = value;
+  localStorage.setItem(CLIENT_UPH_STORAGE_KEY, JSON.stringify(clientUPHOverrides));
+  invalidateAnalysisCaches();
+  dataPageNeedsRender = true;
+  return true;
+}
+function clientDisplayLabel(clientId, rows) {
+  const match = rows.find(row => String(valueFrom(row,"Client ID")).trim().toLowerCase() === String(clientId).trim().toLowerCase());
+  const name = match ? clientNameOf(match) : "";
+  return name && name.toLowerCase() !== String(clientId).toLowerCase() ? name + " · " + clientId : clientId;
+}
+function clientList() {
+  const rows = [...allWorkbookRowsAsObjects("salesOrders"), ...allWorkbookRowsAsObjects("forecastVolume"), ...getEffectiveUPHRows()];
+  const ids = [...new Set(rows.map(row => String(valueFrom(row,"Client ID")).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  return {rows, ids};
+}
+function syncClientDateFromDashboard() {
+  const input = document.getElementById("client-date");
+  const dashboardDate = document.getElementById("analysis-date")?.value || "";
+  if (input && !input.dataset.userChanged) input.value = dashboardDate;
+}
+function setClientTab(tab) {
+  const overview = tab === "overview";
+  document.getElementById("client-overview-panel").hidden = !overview;
+  document.getElementById("client-uph-panel").hidden = overview;
+  document.querySelectorAll("[data-client-tab]").forEach(button => {
+    const active = button.dataset.clientTab === tab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  if (!overview) renderClientUPHTable();
+}
+function calculateClientForecast(client, date) {
+  const hours = new Map(STAFF_DEPARTMENTS.map(name => [name,0]));
+  let unmatchedUnits = 0, matchedRows = 0;
+  const index = buildUPHRateIndex(getEffectiveUPHRows());
+  const add = (activity, units, department) => {
+    if (!(units > 0)) return;
+    const match = resolveUPHRate(index, client, activity);
+    if (match.rate) { hours.set(department,(hours.get(department)||0)+units/match.rate); matchedRows++; }
+    else unmatchedUnits += units;
+  };
+  const rows = allWorkbookRowsAsObjects("forecastVolume").filter(row =>
+    String(valueFrom(row,"Client ID")).trim().toLowerCase() === String(client).trim().toLowerCase() &&
+    dateKey(valueFrom(row,"Date","Forecast Date")) === date);
+  rows.forEach(row => {
+    const channel = channelCategory(valueFrom(row,"Channel","Business Unit","Sales Channel"));
+    const units = numberValue(valueFrom(row,"Volume (Units)","Volume","Forecast Volume","Units"));
+    if (["Retail","Web","Wholesale"].includes(channel)) {
+      add("Picking "+channel,units,"Picking"); add("Packing "+channel,units,"Packing");
+    } else if (channel === "Receiving") {
+      add("Receiving",units,"Receiving"); add("Putaway Receiving",units,"Inventory / Stock");
+    } else if (channel === "Returns Web" || channel === "Returns Wholesale") {
+      add(channel,units,"Returns"); add("Putaway Returns",units,"Inventory / Stock");
+    } else if (units > 0) unmatchedUnits += units;
+  });
+  return {ready:rows.length>0,hours,unmatchedUnits,rows:rows.length,matchedRows};
+}
+function renderClientPage() {
+  const select = document.getElementById("client-select");
+  if (!select) return;
+  const {rows,ids} = clientList();
+  const current = select.value;
+  select.replaceChildren(new Option("Select a client",""),...ids.map(id=>new Option(clientDisplayLabel(id,rows),id)));
+  if (ids.includes(current)) select.value = current;
+  else if (ids.length) select.value = ids[0];
+  renderClientDashboard();
+  renderClientUPHTable();
+}
+function renderClientDashboard() {
+  const client = document.getElementById("client-select")?.value || "";
+  const date = document.getElementById("client-date")?.value || "";
+  const body = document.querySelector("#client-workload-table tbody");
+  if (!body) return;
+  body.replaceChildren();
+  if (!client || !date) {
+    document.getElementById("client-chart-subtitle").textContent = "Choose a client and date.";
+    document.getElementById("client-workload-chart").replaceChildren();
+    document.getElementById("client-workload-note").textContent = "Import Sales Orders, Forecasted Volume, and UPH Values to compare workload.";
+    return;
+  }
+  const actual = calculateActualLabor(date);
+  const clientDetails = actual.ready ? (actual.orderLaborDetails||[]).filter(item => String(item.clientId).trim().toLowerCase() === client.toLowerCase()) : [];
+  const actualByDept = new Map(STAFF_DEPARTMENTS.map(name=>[name,0]));
+  const actualOrderKeys = new Set();
+  clientDetails.forEach(item => {
+    if (item.laborHours !== null && item.laborHours !== undefined)
+      actualByDept.set(item.department,(actualByDept.get(item.department)||0)+item.laborHours);
+    if (item.sourceKey) actualOrderKeys.add(item.sourceKey);
+  });
+  const forecast = calculateClientForecast(client,date);
+  const names = STAFF_DEPARTMENTS;
+  const actualTotal = [...actualByDept.values()].reduce((a,b)=>a+b,0);
+  const forecastTotal = [...forecast.hours.values()].reduce((a,b)=>a+b,0);
+  document.getElementById("client-actual-total").textContent = actualTotal.toFixed(2)+" hrs";
+  document.getElementById("client-forecast-total").textContent = forecastTotal.toFixed(2)+" hrs";
+  document.getElementById("client-order-count").textContent = actualOrderKeys.size.toLocaleString();
+  document.getElementById("client-chart-subtitle").textContent = clientDisplayLabel(client,clientList().rows)+" · "+new Date(date+"T12:00:00").toLocaleDateString();
+  renderLaborHoursChart("client-workload-chart",names,[
+    {label:"Actual",className:"actual",values:names.map(name=>actualByDept.get(name)||0)},
+    {label:"Forecast",className:"forecast",values:names.map(name=>forecast.hours.get(name)||0)}
+  ],"Selected client's actual and forecast labor hours by department.");
+  names.forEach(name=>{
+    const a=actualByDept.get(name)||0,f=forecast.hours.get(name)||0,row=body.insertRow();
+    [name,a.toFixed(2),f.toFixed(2),(a-f>=0?"+":"")+(a-f).toFixed(2)].forEach(value=>row.insertCell().textContent=value);
+  });
+  document.getElementById("client-workload-note").textContent =
+    (forecast.rows ? "Forecast is based on matching client/date rows. " : "No forecast rows were found for this client and date. ") +
+    (forecast.unmatchedUnits ? forecast.unmatchedUnits.toLocaleString()+" forecast units could not be assigned a labor rate. " : "") +
+    "Actual workload excludes cancelled orders and uses Create Date. Unmatched actual activity is not included in the displayed hours.";
+}
+function renderClientUPHTable() {
+  const client = document.getElementById("client-select")?.value || "";
+  const body = document.querySelector("#client-uph-table tbody");
+  const note = document.getElementById("client-uph-note");
+  if (!body || !note) return;
+  body.replaceChildren();
+  if (!client) { note.textContent="Select a client to view their activity standards."; return; }
+  const imported = getEffectiveUPHRows().filter(row=>String(valueFrom(row,"Client ID")).trim().toLowerCase()===client.toLowerCase());
+  const effective = getEffectiveUPHRows().filter(row=>String(valueFrom(row,"Client ID")).trim().toLowerCase()===client.toLowerCase());
+  const activityMap = new Map();
+  imported.forEach(row=>{const department=String(valueFrom(row,"Department")).trim();if(department&&!activityMap.has(normalizeUPHDepartment(department)))activityMap.set(normalizeUPHDepartment(department),{department,imported:numberValue(valueFrom(row,"UPH Goal"))});});
+  effective.forEach(row=>{const department=String(valueFrom(row,"Department")).trim();if(department&&!activityMap.has(normalizeUPHDepartment(department)))activityMap.set(normalizeUPHDepartment(department),{department,imported:0});});
+  const sorted=[...activityMap.values()].sort((a,b)=>a.department.localeCompare(b.department));
+  if(!sorted.length){note.textContent="No UPH rows are currently imported for this client. Import a UPH workbook first; new activity standards can then be edited here.";return;}
+  note.textContent=sorted.length+" activity standards found for client "+client+". Enter a positive UPH Goal and save the row.";
+  sorted.forEach(item=>{
+    const key=clientUPHKey(client,item.department),override=clientUPHOverrides[key];
+    const active=override??item.imported,row=body.insertRow();
+    row.insertCell().textContent=item.department;
+    row.insertCell().textContent=item.imported>0?item.imported.toLocaleString():"—";
+    const input=document.createElement("input");input.type="number";input.min="0.01";input.step="any";input.value=active||"";input.className="client-uph-input";input.setAttribute("aria-label",item.department+" UPH Goal");
+    const editCell=row.insertCell();editCell.append(input);
+    const sourceCell=row.insertCell();sourceCell.textContent=override!==undefined?"Local override":"Imported";
+    const save=document.createElement("button");save.type="button";save.className="client-uph-save";save.textContent="Save";
+    save.addEventListener("click",()=>{
+      if(!saveClientUPHOverride(client,item.department,input.value)){note.textContent="Enter a valid UPH Goal greater than zero.";return;}
+      invalidateAnalysisCaches();renderClientUPHTable();renderClientDashboard();updateDailyDashboard();note.textContent="Saved locally. This UPH Goal now applies to calculations for this client.";
+    });
+    const actions=row.insertCell();actions.append(save);
+  });
+  const header=document.querySelector("#client-uph-table thead tr");
+  if(header && header.cells.length===4){const th=document.createElement("th");th.textContent="";header.append(th);}
+}
+document.getElementById("client-select")?.addEventListener("change",()=>{renderClientDashboard();renderClientUPHTable();});
+document.getElementById("client-date")?.addEventListener("change",event=>{event.currentTarget.dataset.userChanged="true";renderClientDashboard();});
+document.querySelectorAll("[data-client-tab]").forEach(button=>button.addEventListener("click",()=>setClientTab(button.dataset.clientTab)));
+
 function showPage(pageName) {
   const pages = document.querySelectorAll("[data-page]");
   const links = document.querySelectorAll("[data-page-link]");
@@ -199,7 +368,8 @@ function showPage(pageName) {
     page.classList.toggle("active-page", active);
   });
   links.forEach(link => link.classList.toggle("active", link.dataset.pageLink === target));
-  document.getElementById("page-title").textContent = ({imports:"Imports",weekly:"Weekly Workload",data:"Data",staff:"Staff",sla:"SLA Information"})[target] || "Dashboard";
+  document.getElementById("page-title").textContent = ({client:"Client",imports:"Imports",weekly:"Weekly Workload",data:"Data",staff:"Staff",sla:"SLA Information"})[target] || "Dashboard";
+  if (target === "client") { syncClientDateFromDashboard(); renderClientPage(); }
   if (target === "data" && dataPageNeedsRender) {
     renderDataPage();
     dataPageNeedsRender = false;
@@ -517,7 +687,7 @@ function calculateActualLabor(workDate = null) {
   const cacheKey = workDate || "__all__";
   if (laborCalculationCache.has(cacheKey)) return laborCalculationCache.get(cacheKey);
   const allSalesRows = allWorkbookRowsAsObjects("salesOrders");
-  const uphRows = allWorkbookRowsAsObjects("uphValues");
+  const uphRows = getEffectiveUPHRows();
   if (!allSalesRows.length) return { ready: false, reason: "Sales Orders workbook is not loaded or contains no readable data rows. Weekly workload cannot be counted without Sales Orders." };
   // Sales Orders alone are enough to show order counts and units. If UPH Values
   // are missing, show workload with labor hours marked as unknown.
@@ -647,7 +817,7 @@ function calculateActualLabor(workDate = null) {
 
 function calculateForecastLabor(workDate) {
   const forecastRows = allWorkbookRowsAsObjects("forecastVolume");
-  const uphRows = allWorkbookRowsAsObjects("uphValues");
+  const uphRows = getEffectiveUPHRows();
   const hours = new Map(STAFF_DEPARTMENTS.map(name => [name, 0]));
   let unmatchedUnits = 0;
   if (!forecastRows.length) return { ready: false, hours, unmatchedUnits, rows: 0 };
@@ -921,7 +1091,7 @@ function renderDataPage() {
   const sourceTable=document.getElementById("data-source-table");
   if(!orderBody||!detailBody||!sourceTable) return;
   const sales=allWorkbookRowsAsObjects("salesOrders").filter(row=>!isCancelledOrder(row));
-  const uph=allWorkbookRowsAsObjects("uphValues");
+  const uph=getEffectiveUPHRows();
   if(!sales.length){
     document.getElementById("data-order-count").textContent="0";
     document.getElementById("data-total-volume").textContent="—";
@@ -1100,7 +1270,7 @@ function renderWeeklyWorkload() {
   const range = `${monday.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})} – ${sunday.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}`;
   document.getElementById("weekly-range-title").textContent = range;
   const salesRows = allWorkbookRowsAsObjects("salesOrders");
-  const uphRows = allWorkbookRowsAsObjects("uphValues");
+  const uphRows = getEffectiveUPHRows();
   const calculations = days.map(date => calculateActualLabor(date));
   const notReady = calculations.find(item => !item.ready);
   if (notReady) {
