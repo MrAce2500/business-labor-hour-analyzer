@@ -879,10 +879,13 @@ function runCalculationAudit(){
   if(uphWorkbook)for(const sheetName of uphWorkbook.sheetNames){
     const source=uphWorkbook.sheets[sheetName]||[],headers=(source[0]||[]).map(normalizeHeader),nonempty=source.slice(1).filter(r=>r.some(v=>v!==null&&v!==""));
     const missing=["client id","uph goal"].filter(name=>!headers.includes(name)),recognized=missing.length===0,tr=sheetsBody.insertRow();
+    const badRates=recognized?nonempty.filter(values=>!(numberValue(rowsAsObjects([source[0]||[],values])[0]?.["uph goal"])>0)).length:0;
+    const missingClients=recognized?nonempty.filter(values=>!String(rowsAsObjects([source[0]||[],values])[0]?.["client id"]||"").trim()).length:0;
+    const missingDepartments=recognized&&!/^all departments( flat)?$/i.test(sheetName.trim())?nonempty.filter(values=>!String(rowsAsObjects([source[0]||[],values])[0]?.department||"").trim()).length:0;
     auditCell(tr,"UPH Values");auditCell(tr,sheetName);auditCell(tr,nonempty.length);auditCell(tr,recognized?nonempty.length:0);auditCell(tr,recognized?0:nonempty.length);
-    auditCell(tr,recognized?"Rate rows readable · Department may be inferred from worksheet name":"Skipped · missing: "+missing.join(", "));
+    auditCell(tr,recognized?"Readable · nonpositive/invalid rates: "+badRates+" · blank clients: "+missingClients+" · blank departments: "+missingDepartments:"Skipped · missing: "+missing.join(", "));
   }
-  const datedRaw=rawSales.filter(item=>!selectedDate||announcedDateOf(item.row)===selectedDate);
+  const datedRaw=rawSales.filter(item=>!selectedDate||announcedDateOf(item.row)===selectedDate||!announcedDateOf(item.row));
   const byDept=new Map((calc.items||[]).map(item=>[item.department,item]));
   ["Inventory / Stock","Picking","Packing","Receiving","Returns"].forEach(name=>{const item=byDept.get(name),tr=deptBody.insertRow();auditCell(tr,name);auditCell(tr,item?.units||0);auditCell(tr,item?.matchedUnits||0);auditCell(tr,item?.unmatchedUnits||0);auditCell(tr,Number(item?.hours||0).toFixed(6));});
   const cards=[["Raw Sales Order rows",rawSales.length],["Recognized Sales Order rows",salesRows.length],["Rows on selected date",datedRaw.length],["Dashboard labor hours",Number(calc.totalHours||0).toFixed(6)],["Unmatched mapped units",Number(calc.unmatchedUnits||0).toLocaleString()],["Unsupported channel units",Number(calc.unsupportedChannelUnits||0).toLocaleString()]];
