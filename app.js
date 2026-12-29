@@ -304,6 +304,70 @@ function renderClientPage() {
   renderClientDashboard();
   renderClientUPHTable();
 }
+function renderClientWeeklySummary(client, selectedDate) {
+  const rangeEl = document.getElementById("client-weekly-range");
+  const actualEl = document.getElementById("client-weekly-actual");
+  const forecastEl = document.getElementById("client-weekly-forecast");
+  const varianceEl = document.getElementById("client-weekly-variance");
+  const verdictEl = document.getElementById("client-weekly-verdict");
+  const noteEl = document.getElementById("client-weekly-note");
+  if (!rangeEl || !actualEl || !forecastEl || !varianceEl || !verdictEl || !noteEl) return;
+  if (!client || !selectedDate) {
+    rangeEl.textContent = "Week containing the selected work date";
+    actualEl.textContent = forecastEl.textContent = varianceEl.textContent = "—";
+    verdictEl.textContent = "Waiting for weekly data";
+    noteEl.textContent = "Select a client and work date to compare the full week's forecast with actual labor.";
+    return;
+  }
+  const mondayKey = isoWeekStart(isoWeekValueForDate(selectedDate));
+  if (!mondayKey) return;
+  const monday = new Date(mondayKey + "T12:00:00");
+  const days = Array.from({length:7},(_,index)=>{
+    const day = new Date(monday);
+    day.setDate(monday.getDate()+index);
+    return localDateKey(day);
+  });
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate()+6);
+  const range = monday.toLocaleDateString(undefined,{month:"short",day:"numeric"}) + " – " +
+    sunday.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+  rangeEl.textContent = range;
+  let actualTotal = 0, forecastTotal = 0, forecastRows = 0, actualReady = true, forecastUnmatched = 0;
+  days.forEach(day => {
+    const actual = calculateActualLabor(day);
+    if (!actual.ready) actualReady = false;
+    (actual.orderLaborDetails || []).forEach(item => {
+      if (clientIdKey(item.clientId) === clientIdKey(client) &&
+          item.laborHours !== null && item.laborHours !== undefined) actualTotal += Number(item.laborHours) || 0;
+    });
+    const forecast = calculateClientForecast(client, day);
+    forecastTotal += [...forecast.hours.values()].reduce((sum,value)=>sum+value,0);
+    forecastRows += forecast.rows;
+    forecastUnmatched += forecast.unmatchedUnits;
+  });
+  actualEl.textContent = actualReady ? actualTotal.toFixed(2) + " hrs" : "Unavailable";
+  forecastEl.textContent = forecastRows ? forecastTotal.toFixed(2) + " hrs" : "No data";
+  if (!actualReady || !forecastRows) {
+    varianceEl.textContent = "—";
+    verdictEl.textContent = !actualReady ? "Actual data unavailable" : "Forecast data unavailable";
+    noteEl.textContent = !actualReady
+      ? "Import Sales Orders and UPH Values to calculate actual labor for this week."
+      : "No forecast rows were found for this client during the selected Monday–Sunday week.";
+    return;
+  }
+  const difference = forecastTotal - actualTotal;
+  const absDifference = Math.abs(difference);
+  varianceEl.textContent = (difference > 0 ? "+" : difference < 0 ? "−" : "") + absDifference.toFixed(2) + " hrs";
+  verdictEl.textContent = difference > 0.005 ? "Overpredicted labor" :
+    difference < -0.005 ? "Underpredicted labor" : "Forecast matched actual";
+  const percent = actualTotal > 0 ? " (" + (Math.abs(difference)/actualTotal*100).toFixed(1) + "% of actual)" : "";
+  noteEl.textContent = (difference > 0.005
+    ? "The forecast was higher than actual labor by " + absDifference.toFixed(2) + " hours."
+    : difference < -0.005
+      ? "The forecast was lower than actual labor by " + absDifference.toFixed(2) + " hours."
+      : "The forecast and actual labor were effectively equal for this week.") +
+    percent + ". " + (forecastUnmatched ? forecastUnmatched.toLocaleString() + " forecast units had no matching UPH rate and are excluded from forecast hours." : "");
+}
 function renderClientDashboard() {
   const client = selectedClientId();
   const date = document.getElementById("client-date")?.value || "";
@@ -311,6 +375,7 @@ function renderClientDashboard() {
   if (!body) return;
   body.replaceChildren();
   if (!client || !date) {
+    renderClientWeeklySummary(client,date);
     document.getElementById("client-chart-subtitle").textContent = "Choose a client and date.";
     document.getElementById("client-workload-chart").replaceChildren();
     document.getElementById("client-workload-note").textContent = "Import Sales Orders, Forecasted Volume, and UPH Values to compare workload.";
@@ -346,6 +411,7 @@ function renderClientDashboard() {
     (forecast.rows ? "Forecast is based on matching client/date rows. " : "No forecast rows were found for this client and date. ") +
     (forecast.unmatchedUnits ? forecast.unmatchedUnits.toLocaleString()+" forecast units could not be assigned a labor rate. " : "") +
     "Actual workload excludes cancelled orders and uses Create Date. Unmatched actual activity is not included in the displayed hours.";
+  renderClientWeeklySummary(client,date);
 }
 function renderClientUPHTable() {
   const client = selectedClientId();
