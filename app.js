@@ -192,7 +192,7 @@ const CLIENT_UPH_STORAGE_KEY = "labor-intelligence-client-uph-v1";
 let clientUPHOverrides = {};
 try { clientUPHOverrides = JSON.parse(localStorage.getItem(CLIENT_UPH_STORAGE_KEY) || "{}") || {}; } catch (error) { clientUPHOverrides = {}; }
 function clientUPHKey(client, department) {
-  return String(client || "").trim().toLowerCase() + "|" + normalizeUPHDepartment(department);
+  return clientIdKey(client) + "|" + normalizeUPHDepartment(department);
 }
 function getEffectiveUPHRows() {
   const imported = allWorkbookRowsAsObjects("uphValues");
@@ -282,8 +282,9 @@ function renderClientPage() {
   if (!input || !suggestions) return;
   if (!suggestions.dataset.populated) {
     suggestions.replaceChildren(...Array.from({length:56},(_,index)=>{
-      const label = "Client " + (index + 1);
-      return new Option(label,label);
+      const number = index + 1;
+      const option = new Option(String(number), "Client " + number);
+      return option;
     }));
     suggestions.dataset.populated = "true";
   }
@@ -341,22 +342,34 @@ function renderClientUPHTable() {
   if (!body || !note) return;
   body.replaceChildren();
   if (!client) { note.textContent="Select a client to view their activity standards."; return; }
-  const imported = getEffectiveUPHRows().filter(row=>clientIdKey(valueFrom(row,"Client ID"))===clientIdKey(client));
-  const effective = getEffectiveUPHRows().filter(row=>clientIdKey(valueFrom(row,"Client ID"))===clientIdKey(client));
+  const importedRows = allWorkbookRowsAsObjects("uphValues").filter(row=>clientIdKey(valueFrom(row,"Client ID"))===clientIdKey(client));
   const activityMap = new Map();
-  imported.forEach(row=>{const department=String(valueFrom(row,"Department")).trim();if(department&&!activityMap.has(normalizeUPHDepartment(department)))activityMap.set(normalizeUPHDepartment(department),{department,imported:numberValue(valueFrom(row,"UPH Goal"))});});
-  effective.forEach(row=>{const department=String(valueFrom(row,"Department")).trim();if(department&&!activityMap.has(normalizeUPHDepartment(department)))activityMap.set(normalizeUPHDepartment(department),{department,imported:0});});
+  importedRows.forEach(row=>{
+    const department=String(valueFrom(row,"Department")).trim();
+    const normalized=normalizeUPHDepartment(department);
+    if(!department) return;
+    const rate=numberValue(valueFrom(row,"UPH Goal"));
+    if(!activityMap.has(normalized)) activityMap.set(normalized,{department,imported:rate});
+    else if(rate>0 && activityMap.get(normalized).imported!==rate) activityMap.get(normalized).conflict=true;
+  });
+  Object.entries(clientUPHOverrides).forEach(([key,rate])=>{
+    const split=key.indexOf("|"), savedClient=key.slice(0,split), normalized=key.slice(split+1);
+    if(savedClient!==clientIdKey(client) || !(Number(rate)>0)) return;
+    const existing=activityMap.get(normalized);
+    if(existing) existing.override=Number(rate);
+    else activityMap.set(normalized,{department:normalized,imported:0,override:Number(rate)});
+  });
   const sorted=[...activityMap.values()].sort((a,b)=>a.department.localeCompare(b.department));
   if(!sorted.length){note.textContent="No UPH rows are currently imported for this client. Import a UPH workbook first; new activity standards can then be edited here.";return;}
   note.textContent=sorted.length+" activity standards found for client "+client+". Enter a positive UPH Goal and save the row.";
   sorted.forEach(item=>{
-    const key=clientUPHKey(client,item.department),override=clientUPHOverrides[key];
+    const key=clientUPHKey(client,item.department),override=item.override;
     const active=override??item.imported,row=body.insertRow();
     row.insertCell().textContent=item.department;
     row.insertCell().textContent=item.imported>0?item.imported.toLocaleString():"—";
     const input=document.createElement("input");input.type="number";input.min="0.01";input.step="any";input.value=active||"";input.className="client-uph-input";input.setAttribute("aria-label",item.department+" UPH Goal");
     const editCell=row.insertCell();editCell.append(input);
-    const sourceCell=row.insertCell();sourceCell.textContent=override!==undefined?"Local override":"Imported";
+    const sourceCell=row.insertCell();sourceCell.textContent=override!==undefined?"Local override":(item.conflict?"Conflicting imported rates":"Imported");
     const save=document.createElement("button");save.type="button";save.className="client-uph-save";save.textContent="Save";
     save.addEventListener("click",()=>{
       if(!saveClientUPHOverride(client,item.department,input.value)){note.textContent="Enter a valid UPH Goal greater than zero.";return;}
@@ -365,7 +378,7 @@ function renderClientUPHTable() {
     const actions=row.insertCell();actions.append(save);
   });
   const header=document.querySelector("#client-uph-table thead tr");
-  if(header && header.cells.length===4){const th=document.createElement("th");th.textContent="";header.append(th);}
+  if(header && header.cells.length===4){const th=document.createElement("th");th.textContent="Action";header.append(th);}
 }
 document.getElementById("client-select")?.addEventListener("input",()=>{renderClientDashboard();renderClientUPHTable();});
 document.getElementById("client-select")?.addEventListener("change",()=>{renderClientDashboard();renderClientUPHTable();});
@@ -604,7 +617,7 @@ function normalizeUPHDepartment(value) {
 function buildUPHRateIndex(rows) {
   const index = new Map();
   rows.forEach(row => {
-    const client = String(valueFrom(row, "Client ID")).trim().toLowerCase();
+    const client = clientIdKey(valueFrom(row, "Client ID"));
     const department = normalizeUPHDepartment(valueFrom(row, "Department"));
     const rate = numberValue(valueFrom(row, "UPH Goal"));
     if (!client || !department || !(rate > 0)) return;
@@ -616,7 +629,7 @@ function buildUPHRateIndex(rows) {
   return index;
 }
 function resolveUPHRate(index, clientValue, departmentValue) {
-  const client = String(clientValue ?? "").trim().toLowerCase();
+  const client = clientIdKey(clientValue);
   const department = normalizeUPHDepartment(departmentValue);
   const rates = index.get(client + "|" + department);
   if (!rates?.size) return { rate: null, status: "missing", reason: "No UPH Goal matches this client and activity.", sources: [] };
