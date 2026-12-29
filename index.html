@@ -98,6 +98,15 @@
             <p class="analysis-calculation-note" id="client-workload-note"></p>
             <div class="analysis-table-wrap"><table class="analysis-table" id="client-workload-table"><thead><tr><th>Department</th><th>Actual Hours</th><th>Forecast Hours</th><th>Difference</th></tr></thead><tbody></tbody></table></div>
           </section>
+          <section class="panel analysis-panel client-weekly-summary">
+            <div class="panel-heading"><div><span class="section-kicker">MONDAY–SUNDAY</span><h3>Weekly forecast summary</h3><p id="client-weekly-range">Week containing the selected work date</p></div><span class="panel-icon">▤</span></div>
+            <div class="analysis-summary-grid">
+              <div class="analysis-stat"><span>WEEKLY ACTUAL</span><strong id="client-weekly-actual">—</strong><small>Matched labor hours</small></div>
+              <div class="analysis-stat"><span>WEEKLY FORECAST</span><strong id="client-weekly-forecast">—</strong><small>Projected labor hours</small></div>
+              <div class="analysis-stat"><span>FORECAST DIFFERENCE</span><strong id="client-weekly-variance">—</strong><small id="client-weekly-verdict">Waiting for weekly data</small></div>
+            </div>
+            <p class="analysis-calculation-note" id="client-weekly-note">Select a client and work date to compare the full week's forecast with actual labor.</p>
+          </section>
         </section>
         <section id="client-uph-panel" class="client-tab-panel" hidden>
           <section class="panel data-panel">
