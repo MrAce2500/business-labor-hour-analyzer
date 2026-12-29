@@ -225,6 +225,15 @@ function clientList() {
   const ids = [...new Set(rows.map(row => String(valueFrom(row,"Client ID")).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   return {rows, ids};
 }
+function clientIdKey(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/^client\\s*/,"");
+}
+function selectedClientId() {
+  const selected = document.getElementById("client-select")?.value || "";
+  if (!selected) return "";
+  const ids = clientList().ids;
+  return ids.find(id => clientIdKey(id) === clientIdKey(selected)) || selected;
+}
 function syncClientDateFromDashboard() {
   const input = document.getElementById("client-date");
   const dashboardDate = document.getElementById("analysis-date")?.value || "";
@@ -270,11 +279,12 @@ function calculateClientForecast(client, date) {
 function renderClientPage() {
   const select = document.getElementById("client-select");
   if (!select) return;
-  const {rows,ids} = clientList();
-  const current = select.value;
-  select.replaceChildren(new Option("Select a client",""),...ids.map(id=>new Option(clientDisplayLabel(id,rows),id)));
-  if (ids.includes(current)) select.value = current;
-  else if (ids.length) select.value = ids[0];
+  const current = select.value || "Client 1";
+  select.replaceChildren(...Array.from({length:56},(_,index)=>{
+    const label = "Client " + (index + 1);
+    return new Option(label,label);
+  }));
+  select.value = /^Client ([1-9]|[1-5][0-9])$/.test(current) && Number(current.slice(7)) <= 56 ? current : "Client 1";
   renderClientDashboard();
   renderClientUPHTable();
 }
@@ -291,14 +301,14 @@ function renderClientDashboard() {
     return;
   }
   const actual = calculateActualLabor(date);
-  const clientDetails = actual.ready ? (actual.orderLaborDetails||[]).filter(item => String(item.clientId).trim().toLowerCase() === client.toLowerCase()) : [];
+  const clientDetails = actual.ready ? (actual.orderLaborDetails||[]).filter(item => clientIdKey(item.clientId) === clientIdKey(client)) : [];
   const actualByDept = new Map(STAFF_DEPARTMENTS.map(name=>[name,0]));
   clientDetails.forEach(item => {
     if (item.laborHours !== null && item.laborHours !== undefined)
       actualByDept.set(item.department,(actualByDept.get(item.department)||0)+item.laborHours);
   });
   const clientOrderCount = allWorkbookRowsAsObjects("salesOrders").filter(row =>
-    String(valueFrom(row,"Client ID")).trim().toLowerCase() === client.toLowerCase() &&
+    clientIdKey(valueFrom(row,"Client ID")) === clientIdKey(client) &&
     announcedDateOf(row) === date && !isCancelledOrder(row)).length;
   const forecast = calculateClientForecast(client,date);
   const names = STAFF_DEPARTMENTS;
