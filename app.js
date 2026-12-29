@@ -293,19 +293,20 @@ function renderClientDashboard() {
   const actual = calculateActualLabor(date);
   const clientDetails = actual.ready ? (actual.orderLaborDetails||[]).filter(item => String(item.clientId).trim().toLowerCase() === client.toLowerCase()) : [];
   const actualByDept = new Map(STAFF_DEPARTMENTS.map(name=>[name,0]));
-  const actualOrderKeys = new Set();
   clientDetails.forEach(item => {
     if (item.laborHours !== null && item.laborHours !== undefined)
       actualByDept.set(item.department,(actualByDept.get(item.department)||0)+item.laborHours);
-    if (item.sourceKey) actualOrderKeys.add(item.sourceKey);
   });
+  const clientOrderCount = allWorkbookRowsAsObjects("salesOrders").filter(row =>
+    String(valueFrom(row,"Client ID")).trim().toLowerCase() === client.toLowerCase() &&
+    announcedDateOf(row) === date && !isCancelledOrder(row)).length;
   const forecast = calculateClientForecast(client,date);
   const names = STAFF_DEPARTMENTS;
   const actualTotal = [...actualByDept.values()].reduce((a,b)=>a+b,0);
   const forecastTotal = [...forecast.hours.values()].reduce((a,b)=>a+b,0);
   document.getElementById("client-actual-total").textContent = actualTotal.toFixed(2)+" hrs";
   document.getElementById("client-forecast-total").textContent = forecastTotal.toFixed(2)+" hrs";
-  document.getElementById("client-order-count").textContent = actualOrderKeys.size.toLocaleString();
+  document.getElementById("client-order-count").textContent = clientOrderCount.toLocaleString();
   document.getElementById("client-chart-subtitle").textContent = clientDisplayLabel(client,clientList().rows)+" · "+new Date(date+"T12:00:00").toLocaleDateString();
   renderLaborHoursChart("client-workload-chart",names,[
     {label:"Actual",className:"actual",values:names.map(name=>actualByDept.get(name)||0)},
