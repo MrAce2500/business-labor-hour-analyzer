@@ -306,3 +306,11 @@ footer{display:flex;justify-content:space-between;color:#a29a8e;font-size:9px;le
 .legacy-imports-note{font-size:10px;color:var(--muted);line-height:1.6;margin:12px 4px}
 @media(max-width:760px){.universal-mapping-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.universal-workbook-head{align-items:flex-start}}
 @media(max-width:480px){.universal-mapping-grid{grid-template-columns:1fr}}
+
+/* Read-only row-level calculation audit */
+.audit-panel{margin-top:18px}.audit-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.audit-controls label{display:flex;flex-direction:column;gap:6px;font-size:9px;font-weight:800;color:var(--muted);letter-spacing:.06em}
+.audit-controls input{border:1px solid var(--line);border-radius:6px;padding:9px 10px;background:#fff;color:var(--ink);font:600 12px 'DM Sans',sans-serif}
+.audit-summary-grid{margin:14px 0}.audit-panel h4{font:700 12px Manrope;margin:20px 0 9px}
+.audit-table{min-width:980px}.audit-row-wrap{max-height:650px;overflow:auto}.audit-table td{vertical-align:top}
+@media(max-width:650px){.audit-controls{align-items:stretch}.audit-controls label,.audit-controls input{width:100%}}
