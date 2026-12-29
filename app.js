@@ -339,7 +339,7 @@ function renderClientUPHTable() {
   body.replaceChildren();
   if (!client) { note.textContent="Select a client to view their activity standards."; return; }
   const imported = getEffectiveUPHRows().filter(row=>clientIdKey(valueFrom(row,"Client ID"))===clientIdKey(client));
-  const effective = getEffectiveUPHRows().filter(row=>String(valueFrom(row,"Client ID")).trim().toLowerCase()===client.toLowerCase());
+  const effective = getEffectiveUPHRows().filter(row=>clientIdKey(valueFrom(row,"Client ID"))===clientIdKey(client));
   const activityMap = new Map();
   imported.forEach(row=>{const department=String(valueFrom(row,"Department")).trim();if(department&&!activityMap.has(normalizeUPHDepartment(department)))activityMap.set(normalizeUPHDepartment(department),{department,imported:numberValue(valueFrom(row,"UPH Goal"))});});
   effective.forEach(row=>{const department=String(valueFrom(row,"Department")).trim();if(department&&!activityMap.has(normalizeUPHDepartment(department)))activityMap.set(normalizeUPHDepartment(department),{department,imported:0});});
