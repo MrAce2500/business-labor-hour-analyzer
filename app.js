@@ -261,7 +261,7 @@ function calculateClientForecast(client, date) {
     else unmatchedUnits += units;
   };
   const rows = allWorkbookRowsAsObjects("forecastVolume").filter(row =>
-    String(valueFrom(row,"Client ID")).trim().toLowerCase() === String(client).trim().toLowerCase() &&
+    clientIdKey(valueFrom(row,"Client ID")) === clientIdKey(client) &&
     dateKey(valueFrom(row,"Date","Forecast Date")) === date);
   rows.forEach(row => {
     const channel = channelCategory(valueFrom(row,"Channel","Business Unit","Sales Channel"));
@@ -289,7 +289,7 @@ function renderClientPage() {
   renderClientUPHTable();
 }
 function renderClientDashboard() {
-  const client = document.getElementById("client-select")?.value || "";
+  const client = selectedClientId();
   const date = document.getElementById("client-date")?.value || "";
   const body = document.querySelector("#client-workload-table tbody");
   if (!body) return;
@@ -332,13 +332,13 @@ function renderClientDashboard() {
     "Actual workload excludes cancelled orders and uses Create Date. Unmatched actual activity is not included in the displayed hours.";
 }
 function renderClientUPHTable() {
-  const client = document.getElementById("client-select")?.value || "";
+  const client = selectedClientId();
   const body = document.querySelector("#client-uph-table tbody");
   const note = document.getElementById("client-uph-note");
   if (!body || !note) return;
   body.replaceChildren();
   if (!client) { note.textContent="Select a client to view their activity standards."; return; }
-  const imported = getEffectiveUPHRows().filter(row=>String(valueFrom(row,"Client ID")).trim().toLowerCase()===client.toLowerCase());
+  const imported = getEffectiveUPHRows().filter(row=>clientIdKey(valueFrom(row,"Client ID"))===clientIdKey(client));
   const effective = getEffectiveUPHRows().filter(row=>String(valueFrom(row,"Client ID")).trim().toLowerCase()===client.toLowerCase());
   const activityMap = new Map();
   imported.forEach(row=>{const department=String(valueFrom(row,"Department")).trim();if(department&&!activityMap.has(normalizeUPHDepartment(department)))activityMap.set(normalizeUPHDepartment(department),{department,imported:numberValue(valueFrom(row,"UPH Goal"))});});
